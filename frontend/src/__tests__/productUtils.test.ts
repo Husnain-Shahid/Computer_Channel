@@ -76,9 +76,9 @@ describe('productUtils', () => {
 
   it('filters supported categories with active products or configured media', () => {
     const categories: Category[] = [
-      { _id: 'c1', name: 'Laptops', description: 'Business laptops' },
-      { _id: 'c2', name: 'Empty Test Category', description: '' },
-      { _id: 'c3', name: 'Accessories', imageUrl: 'https://cdn.test/acc.webp' },
+      { _id: 'c1', name: 'Laptops', slug: 'laptops', description: 'Business laptops' },
+      { _id: 'c2', name: 'Empty Test Category', slug: 'empty-test-category', description: '' },
+      { _id: 'c3', name: 'Accessories', slug: 'accessories', imageUrl: 'https://cdn.test/acc.webp' },
     ];
     const products: Product[] = [
       makeProduct({ category: 'Laptops', brand: 'HP' }),
