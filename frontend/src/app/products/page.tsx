@@ -3,7 +3,7 @@ import { ProductsCatalogClient } from '@/components/store/catalog/ProductsCatalo
 import { fetchServerJson } from '@/lib/serverApi';
 import type { Category, Product } from '@/types';
 
-export const dynamic = 'force-dynamic';
+import { connection } from 'next/server';
 
 export const metadata: Metadata = {
   title: 'Hardware Catalogue — Computer Channel',
@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ProductsPage() {
+  await connection();
   const [productsPayload, categoriesPayload] = await Promise.all([
     fetchServerJson<{ products: Product[] }>('/products?limit=100'),
     fetchServerJson<{ categories: Category[] }>('/categories'),

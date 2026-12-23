@@ -3,7 +3,7 @@ import { HomeClient } from '@/components/store/home/HomeClient';
 import { fetchServerJson } from '@/lib/serverApi';
 import type { Category, DailyUpdate, Offer, Product } from '@/types';
 
-export const dynamic = 'force-dynamic';
+import { connection } from 'next/server';
 
 export const metadata: Metadata = {
   title: 'Computer Channel — Smart Computer Store & Inventory System',
@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
+  await connection();
   const [pRes, cRes, oRes, uRes] = await Promise.all([
     fetchServerJson<{ products: Product[] }>('/products?limit=60&sort=newest'),
     fetchServerJson<{ categories: Category[] }>('/categories'),
@@ -21,6 +22,7 @@ export default async function HomePage() {
 
   return (
     <HomeClient
+      incomplete={!pRes || !cRes || !oRes || !uRes}
       initialProducts={pRes?.products || []}
       initialCategories={cRes?.categories || []}
       initialOffers={oRes?.offers || []}

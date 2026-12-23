@@ -143,6 +143,7 @@ function formatUpdateDate(u: DailyUpdate): string {
 }
 
 interface HomeClientProps {
+  incomplete?: boolean;
   initialProducts?: Product[];
   initialCategories?: Category[];
   initialOffers?: Offer[];
@@ -150,6 +151,7 @@ interface HomeClientProps {
 }
 
 export function HomeClient({
+  incomplete = false,
   initialProducts = [],
   initialCategories = [],
   initialOffers = [],
@@ -163,22 +165,25 @@ export function HomeClient({
   const [offers, setOffers] = useState<Offer[]>(initialOffers);
   const [updates, setUpdates] = useState<DailyUpdate[]>(initialUpdates);
   const [wishlistNames, setWishlistNames] = useState<string[]>([]);
-  const [loading, setLoading] = useState(initialProducts.length === 0);
+  const [loading, setLoading] = useState(incomplete);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (initialProducts.length > 0) setCached('home:products', initialProducts);
-    if (initialCategories.length > 0) setCached('store:categories', initialCategories);
-    if (initialOffers.length > 0) setCached('home:offers', initialOffers);
-    if (initialUpdates.length > 0) setCached('home:updates', initialUpdates);
-
-    const hasSSR = initialProducts.length > 0;
+    if (!incomplete) {
+      setCached('home:products', initialProducts);
+      setCached('store:categories', initialCategories);
+      setCached('home:offers', initialOffers);
+      setCached('home:updates', initialUpdates);
+      return;
+    }
     const cachedProducts = getCached<Product[]>('home:products');
     const cachedCategories = getCached<Category[]>('store:categories');
     const cachedOffers = getCached<Offer[]>('home:offers');
     const cachedUpdates = getCached<DailyUpdate[]>('home:updates');
 
-    if (!hasSSR && cachedProducts && cachedCategories && cachedOffers && cachedUpdates) {
+    if (cachedProducts && cachedCategories && cachedOffers && cachedUpdates) {
       Promise.resolve().then(() => {
         if (!active) return;
         setProducts(cachedProducts);
@@ -190,7 +195,6 @@ export function HomeClient({
     }
 
     if (
-      hasSSR ||
       (isCacheFresh('home:products', 30_000) &&
         isCacheFresh('store:categories', 30_000) &&
         isCacheFresh('home:offers', 30_000) &&
@@ -201,11 +205,13 @@ export function HomeClient({
       };
     }
 
+    const controller = new AbortController();
+    const config = { signal: controller.signal, timeout: 75000 };
     Promise.all([
-      apiClient.get<{ products: Product[] }>('/products', { params: { limit: 60, sort: 'newest' } }),
-      apiClient.get<{ categories: Category[] }>('/categories'),
-      apiClient.get<{ offers: Offer[] }>('/offers/active'),
-      apiClient.get<{ updates: DailyUpdate[] }>('/daily-updates'),
+      apiClient.get<{ products: Product[] }>('/products', { ...config, params: { limit: 60, sort: 'newest' } }),
+      apiClient.get<{ categories: Category[] }>('/categories', config),
+      apiClient.get<{ offers: Offer[] }>('/offers/active', config),
+      apiClient.get<{ updates: DailyUpdate[] }>('/daily-updates', config),
     ])
       .then(([pRes, cRes, oRes, uRes]) => {
         if (!active) return;
@@ -222,36 +228,36 @@ export function HomeClient({
         setOffers(nextOffers);
         setUpdates(nextUpdates);
       })
-      .catch(() => {})
+      .catch(() => { if (active) setFailed(true); })
       .finally(() => {
         if (active) setLoading(false);
       });
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [initialProducts, initialCategories, initialOffers, initialUpdates]);
+  }, [attempt, incomplete, initialProducts, initialCategories, initialOffers, initialUpdates]);
 
   useEffect(() => {
     if (user?.role !== 'customer') return;
     let active = true;
-    const cachedWishlist = getCached<string[]>('store:wishlistNames');
-    if (cachedWishlist) {
-      Promise.resolve().then(() => {
-        if (active) setWishlistNames(cachedWishlist);
-      });
-    }
+    const wishlistKey = 'store:wishlistNames:' + (user._id || user.id || user.email);
+    const cachedWishlist = getCached<string[]>(wishlistKey);
+    Promise.resolve().then(() => {
+      if (active) setWishlistNames(cachedWishlist ?? []);
+    });
     const fetchWishlist = () => {
       apiClient
         .get<{ items: Array<{ productName: string }> }>('/wishlist')
         .then((res) => {
           const names = (res.data.items || []).map((i) => i.productName);
-          setCached('store:wishlistNames', names);
+          setCached(wishlistKey, names);
           if (active) setWishlistNames(names);
         })
         .catch(() => {});
     };
-    if (!isCacheFresh('store:wishlistNames', 30_000)) {
+    if (!isCacheFresh(wishlistKey, 30_000)) {
       fetchWishlist();
     }
     window.addEventListener('cc-wishlist-updated', fetchWishlist);
@@ -305,6 +311,20 @@ export function HomeClient({
       <main className="flex-1">
         {/* 2. Immersive Full-Viewport WebGL 3D Hero */}
         <HeroShowcase3D featuredProducts={heroSpotlightProducts} />
+
+        {(loading || failed) && (
+          <div role="status" className="mx-auto max-w-5xl px-4 py-5 text-center">
+            {failed ? (
+              <>Some store data is unavailable.{' '}
+                <button className="font-semibold underline" onClick={() => {
+                  setFailed(false);
+                  setLoading(true);
+                  setAttempt((value) => value + 1);
+                }}>Retry</button>
+              </>
+            ) : 'Loading the store. The first visit can take about a minute.'}
+          </div>
+        )}
 
         {/* 3. Interactive Category Showcase (Strictly Data-Supported Categories) */}
         <CategoryShowcaseGrid categories={categories} products={products} />

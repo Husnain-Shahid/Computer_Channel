@@ -3,13 +3,23 @@ const BACKEND_ORIGIN =
   process.env.NEXT_PUBLIC_BACKEND_ORIGIN ||
   'http://localhost:5000';
 
+// Only anonymous, fixed storefront queries may enter the shared data cache.
+const publicTtl = new Map([
+  ['/products?limit=60&sort=newest', 30],
+  ['/products?limit=100', 30],
+  ['/categories', 3600],
+  ['/offers/active', 30],
+  ['/daily-updates', 300],
+]);
+
 export async function fetchServerJson<T>(path: string, timeoutMs = 2500): Promise<T | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const ttl = publicTtl.get(normalizedPath);
     const res = await fetch(`${BACKEND_ORIGIN}/api${normalizedPath}`, {
-      cache: 'no-store',
+      ...(ttl ? { next: { revalidate: ttl } } : { cache: 'no-store' as const }),
       signal: controller.signal,
     });
     if (!res.ok) return null;
