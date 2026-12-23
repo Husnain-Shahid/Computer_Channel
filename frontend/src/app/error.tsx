@@ -1,5 +1,6 @@
 'use client';
 
+import { reportMetric } from '@/components/StoreMetrics';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
@@ -14,7 +15,7 @@ export default function GlobalErrorPage({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('Storefront error boundary caught:', error);
+    reportMetric('render-error');
   }, [error]);
 
   return (

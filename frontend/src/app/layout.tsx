@@ -1,3 +1,4 @@
+import { StoreMetrics } from '@/components/StoreMetrics';
 import { siteOrigin } from '@/lib/storeSeo';
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Space_Grotesk } from 'next/font/google';
@@ -24,6 +25,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
   metadataBase: new URL(siteOrigin),
   title: 'Computer Channel — Smart Computer Store & Inventory System',
   description:
@@ -44,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col overflow-x-clip bg-white text-slate-900">
+        <StoreMetrics />
         <AuthProvider>
           <StoreUIProvider>
             <SaleSplash />

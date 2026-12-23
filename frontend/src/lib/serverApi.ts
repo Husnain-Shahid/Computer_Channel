@@ -23,9 +23,13 @@ export async function fetchServerJson<T>(path: string, timeoutMs = 2500): Promis
       ...(ttl ? { next: { revalidate: ttl, tags: ['storefront'] } } : { cache: 'no-store' as const }),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status >= 500 || res.status === 429) console.warn('store.upstream', { status: res.status });
+      return null;
+    }
     return (await res.json()) as T;
   } catch {
+    console.warn('store.upstream', { failure: controller.signal.aborted ? 'timeout' : 'unavailable' });
     return null;
   } finally {
     clearTimeout(timer);
