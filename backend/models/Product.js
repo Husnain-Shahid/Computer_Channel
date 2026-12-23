@@ -28,4 +28,8 @@ const productSchema = new mongoose.Schema(
 
 productSchema.index({ name: 'text', brand: 'text', category: 'text', description: 'text' });
 
+// Stable pagination even when many products share a price or creation timestamp.
+productSchema.index({ createdAt: -1, _id: -1 });
+productSchema.index({ price: 1, _id: 1 });
+
 module.exports = mongoose.model('Product', productSchema, 'products');

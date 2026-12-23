@@ -58,4 +58,24 @@ describe('API Documentation (Swagger) & Public Edge Cases', () => {
     const notFoundRes = await request(app).get(`/api/products/${missingId}`);
     assert.equal(notFoundRes.status, 404);
   });
+
+  it('keeps equal-price pages distinct and avoids a blocking sort', async () => {
+    await Product.init();
+    await Product.insertMany(Array.from({ length: 28 }, (_, i) => ({
+      name: 'Test ' + i, brand: 'Test', category: 'Testing', price: 100, stock: 1
+    })));
+    const ids = [];
+    for (const page of [1, 2, 3, 4]) {
+      const res = await request(app).get('/api/products').query({ sort: 'price_asc', limit: 12, page });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.pagination.pages, 3);
+      ids.push(...res.body.products.map(p => p._id));
+    }
+    assert.equal(ids.length, 29);
+    assert.equal(new Set(ids).size, 29);
+    const plan = await Product.find({ isActive: { $ne: false } })
+      .sort({ price: 1, _id: 1 }).limit(12).explain('executionStats');
+    assert.equal(plan.executionStats.nReturned, 12);
+    assert.doesNotMatch(JSON.stringify(plan.queryPlanner.winningPlan), /"stage":"SORT"/);
+  });
 });

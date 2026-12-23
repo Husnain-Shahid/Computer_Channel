@@ -69,11 +69,11 @@ router.get('/products', optionalAuth, async (req, res, next) => {
     }
 
     const sortMap = {
-      price_asc: { price: 1 },
-      price_desc: { price: -1 },
-      newest: { createdAt: -1 }
+      price_asc: { price: 1, _id: 1 },
+      price_desc: { price: -1, _id: -1 },
+      newest: { createdAt: -1, _id: -1 }
     };
-    const sortQuery = sortMap[sort] || { createdAt: -1 };
+    const sortQuery = Object.hasOwn(sortMap, sort) ? sortMap[sort] : sortMap.newest;
 
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 24, 1), 100);
@@ -84,20 +84,24 @@ router.get('/products', optionalAuth, async (req, res, next) => {
       Product.countDocuments(filter)
     ]);
 
+    if (!products.length) {
+      return res.json({
+        products: [],
+        pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) }
+      });
+    }
     const productIds = products.map((p) => p._id);
     const [ratingAgg, offerMap, saleMap] = await Promise.all([
-      productIds.length
-        ? Review.aggregate([
-            { $match: { product: { $in: productIds }, isApproved: true, isHidden: false } },
-            {
-              $group: {
-                _id: '$product',
-                averageRating: { $avg: '$rating' },
-                reviewCount: { $sum: 1 }
-              }
-            }
-          ])
-        : Promise.resolve([]),
+      Review.aggregate([
+        { $match: { product: { $in: productIds }, isApproved: true, isHidden: false } },
+        {
+          $group: {
+            _id: '$product',
+            averageRating: { $avg: '$rating' },
+            reviewCount: { $sum: 1 }
+          }
+        }
+      ]),
       getActiveOfferDiscountMap(productIds),
       getSaleMap(productIds)
     ]);
