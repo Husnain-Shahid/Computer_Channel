@@ -1,0 +1,21 @@
+{
+  "name": "computer-channel-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "start:backend": "npm --prefix backend start",
+    "seed:admin": "npm --prefix backend run seed:admin",
+    "test:backend": "npm --prefix backend run test:ci",
+    "test:backend:coverage": "npm --prefix backend run test:coverage",
+    "test:unit": "npm --prefix frontend run test",
+    "test:coverage": "npm --prefix frontend run test:coverage",
+    "test:e2e": "npm --prefix frontend run test:e2e",
+    "dev:frontend": "node scripts/dev.js",
+    "build:frontend": "npm --prefix frontend run build"
+  },
+  "devDependencies": {
+    "@express-rate-limit/tsconfig": "^1.0.5"
+  }
+}

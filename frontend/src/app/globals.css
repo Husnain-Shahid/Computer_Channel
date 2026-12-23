@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --brand-navy: #0b1220;
+  --brand-navy-deep: #041229;
+  --brand-blue: #0b4392;
+  --brand-blue-bright: #1d4ed8;
+  --brand-orange: #f45e0c;
+  --brand-orange-hover: #d94e04;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-space-grotesk);
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Explicit Responsive Media Queries for Mobile & Tablet Experience */
+@media (max-width: 1024px) {
+  .cc-hero-section {
+    min-height: 100svh;
+    min-height: 600px;
+  }
+}
+
+@media (max-width: 768px) {
+  .cc-hero-section {
+    min-height: 100svh;
+    min-height: 580px;
+  }
+  .cc-hero-copy {
+    width: 100%;
+    padding: 0.95rem 1rem;
+    border-radius: 1.15rem;
+  }
+  .cc-hero-title {
+    font-size: clamp(1.65rem, 6.8vw, 2.5rem);
+    line-height: 1.06;
+  }
+  .cc-immersion-grid {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-hero-copy {
+    padding: 0.85rem 0.95rem;
+    gap: 0.65rem;
+  }
+  .cc-hero-actions {
+    gap: 0.5rem;
+  }
+  .cc-immersion-card {
+    padding: 0.75rem 0.9rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .cc-hero-title {
+    font-size: clamp(1.45rem, 7vw, 2rem);
+  }
+  .cc-immersion-title {
+    font-size: 1.35rem;
+    line-height: 1.15;
+  }
+}
+
+@media (max-height: 540px) and (max-width: 1024px) {
+  .cc-hero-section {
+    min-height: 500px;
+  }
+  .cc-hero-copy {
+    max-width: 24rem;
+    padding: 0.7rem 0.9rem;
+  }
+}
+
+.font-display {
+  font-family: var(--font-space-grotesk), var(--font-geist-sans), system-ui, sans-serif;
+}
+
+/* Precision architectural grid texture (inspired by Nothing & luxury hardware telemetry) */
+.cc-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.cc-arch-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(11, 18, 32, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(11, 18, 32, 0.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.cc-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes cc-cart-bump {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.26); }
+  65% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.animate-cc-cart-bump {
+  animation: cc-cart-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes cc-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-cc-fade-up {
+  animation: cc-fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cc-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-cc-dropdown {
+  animation: cc-dropdown-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cc-scroll-line {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(120%);
+    opacity: 0;
+  }
+}
+
+.animate-cc-scroll-line {
+  animation: cc-scroll-line 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Custom sleek scrollbars for horizontal galleries & modals */
+.cc-scrollbar-thin::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.cc-scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cc-scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}

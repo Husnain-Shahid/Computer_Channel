@@ -1,0 +1,31 @@
+const mongoose = require('mongoose');
+
+const productImageSubSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true, trim: true },
+    publicId: { type: String, trim: true },
+    isPrimary: { type: Boolean, default: false }
+  },
+  { _id: false }
+);
+
+const productSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 150 },
+    brand: { type: String, required: true, trim: true, maxlength: 80 },
+    category: { type: String, required: true, trim: true, maxlength: 80, index: true },
+    price: { type: Number, required: true, min: 0 },
+    discount: { type: Number, default: 0, min: 0, max: 100 },
+    stock: { type: Number, required: true, min: 0, default: 0 },
+    lowStockThreshold: { type: Number, default: 5, min: 0 },
+    description: { type: String, trim: true, maxlength: 2000, default: '' },
+    specs: { type: mongoose.Schema.Types.Mixed, default: {} },
+    images: { type: [productImageSubSchema], default: [] },
+    isActive: { type: Boolean, default: true }
+  },
+  { timestamps: true }
+);
+
+productSchema.index({ name: 'text', brand: 'text', category: 'text', description: 'text' });
+
+module.exports = mongoose.model('Product', productSchema, 'products');

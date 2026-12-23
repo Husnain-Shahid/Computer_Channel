@@ -1,0 +1,241 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Computer Channel E-Commerce & Inventory API",
+    "version": "1.0.0",
+    "description": "REST API for Computer Channel electronics storefront, authentication, cart, orders, invoices, flash sales, and admin management."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000",
+      "description": "Local Express API Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string", "example": "Validation failed" },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string" },
+                "message": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "customer@example.com" },
+          "password": { "type": "string", "minLength": 8, "example": "ChangeMe123!" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string", "example": "Test Customer" },
+          "email": { "type": "string", "format": "email", "example": "customer@example.com" },
+          "phone": { "type": "string", "example": "+923001234567" },
+          "password": { "type": "string", "minLength": 8, "example": "ChangeMe123!" }
+        }
+      },
+      "CartMutation": {
+        "type": "object",
+        "required": ["productId", "quantity"],
+        "properties": {
+          "productId": { "type": "string", "example": "65f0a1b2c3d4e5f60718293a" },
+          "quantity": { "type": "integer", "minimum": 1, "example": 1 }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "API health check",
+        "responses": {
+          "200": { "description": "Service is healthy" }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a new customer account",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Customer registered and access token issued" },
+          "400": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email already registered" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Authenticate customer or admin",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Login successful, JWT returned & httpOnly refresh cookie set" },
+          "401": { "description": "Invalid credentials" },
+          "423": { "description": "Account temporarily locked after repeated failures" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Rotate refresh token cookie and issue new access token",
+        "responses": {
+          "200": { "description": "Access token refreshed" },
+          "401": { "description": "Missing or invalid refresh token" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Fetch current authenticated user profile",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Authenticated user summary" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/products": {
+      "get": {
+        "tags": ["Catalogue"],
+        "summary": "List active products with filters, search, sorting, and pagination",
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "brand", "in": "query", "schema": { "type": "string" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "minPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "inStock", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["newest", "price_asc", "price_desc"] } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 24, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated product list" }
+        }
+      }
+    },
+    "/api/products/{id}": {
+      "get": {
+        "tags": ["Catalogue"],
+        "summary": "Get single product details by MongoDB ObjectId",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Product details" },
+          "400": { "description": "Invalid ObjectId format" },
+          "404": { "description": "Product not found" }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": ["Catalogue"],
+        "summary": "List product categories",
+        "responses": { "200": { "description": "Category list" } }
+      }
+    },
+    "/api/sales/active": {
+      "get": {
+        "tags": ["Sales & Offers"],
+        "summary": "List active and upcoming flash sale events",
+        "responses": { "200": { "description": "Active sale events and server timestamp" } }
+      }
+    },
+    "/api/offers/active": {
+      "get": {
+        "tags": ["Sales & Offers"],
+        "summary": "List active promotional offers",
+        "responses": { "200": { "description": "Active offers" } }
+      }
+    },
+    "/api/store-info": {
+      "get": {
+        "tags": ["Store"],
+        "summary": "Fetch store address, coordinates, hours, and phone numbers",
+        "responses": { "200": { "description": "Store metadata" } }
+      }
+    },
+    "/api/cart": {
+      "get": {
+        "tags": ["Cart"],
+        "summary": "Get authenticated customer's cart",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Cart items and totals" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Admin accounts cannot use customer cart" }
+        }
+      },
+      "post": {
+        "tags": ["Cart"],
+        "summary": "Add item to customer cart",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CartMutation" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated cart" },
+          "400": { "description": "Validation or insufficient stock" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Place order from cart with server-side stock deduction and invoice generation",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Order placed and invoice created" },
+          "400": { "description": "Empty cart, validation failure, or out of stock" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/admin/orders": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "List all customer orders (Admin only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Order list" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden for non-admin users" }
+        }
+      }
+    }
+  }
+}
