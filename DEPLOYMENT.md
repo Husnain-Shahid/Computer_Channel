@@ -18,3 +18,12 @@ Home and catalogue use request-time rendering with a shared cache restricted to 
 ## Checks
 
 Run `npm --prefix frontend ci`, `npm --prefix frontend run test`, `npm --prefix backend run test:ci` and `npm --prefix frontend run build`. The build needs access to Google Fonts. Run `npm --prefix frontend run lint` separately to review outstanding React hook diagnostics.
+
+## Operating the live site
+
+- The public domain is https://computer-channel.vercel.app. Check the deployed Git revision at /release. Render uses the public repository connection. After changing backend code, check the active revision and deploy the latest commit manually if needed.
+- Catalogue filtering runs on the Next.js server with a 12-item response. It currently scans the cached public API batches for hardware facets and effective prices. As inventory grows, profile cache misses and move aggregate filters into the API if needed.
+- Successful storefront admin writes request an immediate tag refresh via /store-cache. Direct API edits and disconnected clients rely on the timed expiry. The browser does not automatically update pages already open in another tab.
+- In Vercel project Logs, filter for store.vitals (LCP, INP, CLS, FCP and TTFB), store.client, store.server or store.upstream. The browser sends numeric metrics and broad page groups only. Logs have plan-dependent retention. No third-party monitoring credentials are needed.
+- In GitHub Actions open Storefront health. Checks run on frontend pushes, manual dispatch and every two hours. On failure, inspect the failed step and rerun after fixing it. An empty inventory emits a warning. Run the same checks locally with node scripts/check-live.mjs.
+- Google Search Console uses the URL prefix https://computer-channel.vercel.app/. Set GOOGLE_SITE_VERIFICATION to the HTML tag content in the production Vercel environment and redeploy before verifying ownership. Submit sitemap.xml after verification.
