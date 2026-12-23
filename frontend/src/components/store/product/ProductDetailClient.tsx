@@ -1,5 +1,7 @@
 'use client';
 
+import { productImage } from '@/lib/productImage';
+
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -448,7 +450,7 @@ export function ProductDetailClient({
                     {activeImageUrl ? (
                       <>
                         <img
-                          src={activeImageUrl}
+                          {...productImage(activeImageUrl, 'detail')}
                           alt={product.name}
                           style={{
                             transform: zoomActive ? 'scale(1.75)' : 'scale(1)',
@@ -484,7 +486,7 @@ export function ProductDetailClient({
                             : 'border-slate-200 opacity-70 hover:opacity-100'
                         }`}
                       >
-                        <img src={img.url} alt="" className="h-full w-full object-contain" />
+                        <img {...productImage(img.url, 'thumb')} loading="lazy" alt="" className="h-full w-full object-contain" />
                       </button>
                     ))}
                   </div>
@@ -963,7 +965,7 @@ export function ProductDetailClient({
             <div className="flex min-w-0 items-center gap-3">
               {activeImageUrl && (
                 <img
-                  src={activeImageUrl}
+                  {...productImage(activeImageUrl, 'thumb')} loading="lazy"
                   alt={product.name}
                   className="hidden h-11 w-11 rounded-xl border border-slate-100 bg-white object-contain p-1 sm:block"
                 />

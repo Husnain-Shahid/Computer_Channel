@@ -1,5 +1,7 @@
 'use client';
 
+import { productImage } from '@/lib/productImage';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import {
@@ -130,7 +132,7 @@ export function FeaturedProductsSection({
                 >
                   {spotlight.images?.[spotlightImgIdx]?.url || spotlight.images?.[0]?.url ? (
                     <img
-                      src={spotlight.images[spotlightImgIdx]?.url || spotlight.images[0].url}
+                      {...productImage(spotlight.images[spotlightImgIdx]?.url || spotlight.images[0].url, 'detail')}
                       alt={spotlight.name}
                       className="h-full w-full object-contain transition-transform duration-500 hover:scale-105"
                     />
@@ -157,7 +159,7 @@ export function FeaturedProductsSection({
                             : 'border-slate-200 opacity-70 hover:opacity-100'
                         }`}
                       >
-                        <img src={img.url} alt="" className="h-full w-full object-contain" />
+                        <img {...productImage(img.url, 'thumb')} loading="lazy" alt="" className="h-full w-full object-contain" />
                       </button>
                     ))}
                   </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import { productImage } from '@/lib/productImage';
+
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -288,7 +290,7 @@ export function ProductCard({
           <Link href={`/products/${product._id}`} className="block h-full w-full">
             {displayedImage ? (
               <img
-                src={displayedImage}
+                {...productImage(displayedImage, 'card')} loading="lazy"
                 alt={product.name}
                 className="h-full w-full object-contain p-2.5 sm:p-4 transition-transform duration-500 ease-out group-hover:scale-105"
               />

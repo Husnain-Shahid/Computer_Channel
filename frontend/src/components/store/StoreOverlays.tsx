@@ -1,5 +1,7 @@
 'use client';
 
+import { productImage } from '@/lib/productImage';
+
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -180,7 +182,7 @@ function QuickViewDialog({
                 <Interactive3DShowcaseCanvas mode={mode3D} explode={explode3D} />
               ) : product.images?.[selectedImg]?.url ? (
                 <img
-                  src={product.images[selectedImg].url}
+                  {...productImage(product.images[selectedImg].url, 'detail')}
                   alt={product.name}
                   className="h-full w-full object-contain transition-transform duration-300 hover:scale-105"
                 />
@@ -208,7 +210,7 @@ function QuickViewDialog({
                       : 'border-slate-200 opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img src={img.url} alt="" className="h-full w-full object-contain" />
+                  <img {...productImage(img.url, 'thumb')} loading="lazy" alt="" className="h-full w-full object-contain" />
                 </button>
               ))}
             </div>
@@ -529,7 +531,7 @@ export function StoreOverlays() {
                             <div className="flex h-28 items-center justify-center rounded-xl border border-slate-100 bg-slate-50 p-3">
                               {img ? (
                                 <img
-                                  src={img}
+                                  {...productImage(img, 'thumb')} loading="lazy"
                                   alt={p.name}
                                   className="h-full w-full object-contain"
                                 />
