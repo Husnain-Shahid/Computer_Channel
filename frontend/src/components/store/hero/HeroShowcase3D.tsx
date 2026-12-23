@@ -85,31 +85,36 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
         }
       }
 
+      if (prefersReduced) return;
+      const motion = motionRef.current;
       scrollTriggerRef.current = ScrollTrigger.create({
         trigger: sectionEl,
         start: 'top top',
-        end: '+=2100',
+        end: () => '+=' + (window.innerWidth < 768 ? 720 : Math.min(2100, window.innerHeight * 2.2)),
         pin: true,
-        scrub: 1.2,
+        scrub: 0.35,
         anticipatePin: 1,
-        onUpdate: (self) => {
-          const p = self.progress;
-          motionRef.current.scrollProgress = p;
+        animation: gsap.to(motion, {
+          scrollProgress: 1,
+          ease: 'none',
+          onUpdate: () => {
+            const p = motion.scrollProgress;
 
-          if (leftCopyRef.current) {
-            const introOpacity = Math.max(0, 1 - p / 0.24);
-            const introShift = Math.min(30, (p / 0.24) * 30);
-            leftCopyRef.current.style.opacity = introOpacity.toFixed(3);
-            leftCopyRef.current.style.transform = `translate3d(0, -${introShift.toFixed(1)}px, 0)`;
-            leftCopyRef.current.style.pointerEvents = introOpacity > 0.25 ? 'auto' : 'none';
-          }
+            if (leftCopyRef.current) {
+              const introOpacity = Math.max(0, 1 - p / 0.24);
+              const introShift = Math.min(30, (p / 0.24) * 30);
+              leftCopyRef.current.style.opacity = introOpacity.toFixed(3);
+              leftCopyRef.current.style.transform = `translate3d(0, -${introShift.toFixed(1)}px, 0)`;
+              leftCopyRef.current.style.pointerEvents = introOpacity > 0.25 ? 'auto' : 'none';
+            }
 
-          const nextScene = p < 0.12 ? 0 : p < 0.48 ? 1 : 2;
-          if (nextScene !== sceneIdxRef.current) {
-            sceneIdxRef.current = nextScene;
-            setSceneIdx(nextScene);
-          }
-        },
+            const nextScene = p < 0.12 ? 0 : p < 0.48 ? 1 : 2;
+            if (nextScene !== sceneIdxRef.current) {
+              sceneIdxRef.current = nextScene;
+              setSceneIdx(nextScene);
+            }
+          },
+        }),
       });
     }, sectionRef);
 
@@ -139,7 +144,7 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
       return;
     }
     const target = document.getElementById('catalog-start');
-    target?.scrollIntoView({ behavior: 'smooth' });
+    target?.scrollIntoView({ behavior: 'instant' });
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {

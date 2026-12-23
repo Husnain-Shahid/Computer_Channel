@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useViewportActive } from '@/hooks/useAdaptiveGraphics';
 import type { HeroMotionState } from '@/components/store/webgl/R3FLaptopStage';
 
 interface ShaderImmersionOverlayProps {
@@ -47,7 +48,9 @@ export function ShaderImmersionOverlay({
   const chapterLabelRef = useRef<HTMLSpanElement | null>(null);
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
 
+  const active = useViewportActive(containerRef);
   useEffect(() => {
+    if (!active) return;
     let rafId = 0;
     let lastProgress = -1;
 
@@ -110,7 +113,7 @@ export function ShaderImmersionOverlay({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [motionRef]);
+  }, [active, motionRef]);
 
   return (
     <div
