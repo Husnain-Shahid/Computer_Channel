@@ -37,15 +37,15 @@ body {
 /* Explicit Responsive Media Queries for Mobile & Tablet Experience */
 @media (max-width: 1024px) {
   .cc-hero-section {
-    min-height: 100svh;
     min-height: 600px;
+    min-height: max(100svh, 600px);
   }
 }
 
 @media (max-width: 768px) {
   .cc-hero-section {
-    min-height: 100svh;
     min-height: 580px;
+    min-height: max(100svh, 580px);
   }
   .cc-hero-copy {
     width: 100%;

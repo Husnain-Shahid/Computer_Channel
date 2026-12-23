@@ -43,7 +43,7 @@ import {
   getSpecEntry,
   isUsedLaptopProduct,
 } from '@/lib/productUtils';
-import { resolveCategory3DMode } from '@/components/store/webgl/Interactive3DModels';
+import { resolveCategory3DMode } from '@/components/store/webgl/modelOptions';
 import type { Product, Review } from '@/types';
 
 const Interactive3DShowcaseCanvas = dynamic(

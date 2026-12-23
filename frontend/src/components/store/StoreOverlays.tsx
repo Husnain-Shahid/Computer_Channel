@@ -23,7 +23,7 @@ import { useStoreUI } from '@/context/StoreUIContext';
 import { apiClient, formatApiError } from '@/lib/apiClient';
 import { invalidateCache } from '@/lib/quickCache';
 import { getEffectivePrice, getPrimaryProductImage } from '@/lib/productUtils';
-import { resolveCategory3DMode } from '@/components/store/webgl/Interactive3DModels';
+import { resolveCategory3DMode } from '@/components/store/webgl/modelOptions';
 import { CartDrawer } from '@/components/store/CartDrawer';
 import type { Product } from '@/types';
 

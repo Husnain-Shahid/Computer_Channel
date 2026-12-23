@@ -5,10 +5,8 @@ import dynamic from 'next/dynamic';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight, FastForward, Play } from 'lucide-react';
-import {
-  LAPTOP_FINISHES,
-  type HeroMotionState,
-} from '@/components/store/webgl/R3FLaptopStage';
+import { LAPTOP_FINISHES } from '../webgl/modelOptions';
+import type { HeroMotionState } from '@/components/store/webgl/R3FLaptopStage';
 import { ShaderImmersionOverlay } from '@/components/store/hero/ShaderImmersionOverlay';
 import { WatchFilmModal } from '@/components/store/hero/WatchFilmModal';
 import { MagneticButton } from '@/components/store/ui/MagneticButton';

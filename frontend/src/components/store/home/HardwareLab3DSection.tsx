@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowRight, Box, Layers, Mouse, RotateCw } from 'lucide-react';
 import {
   resolveCategory3DMode,
   type Supported3DMode,
-} from '@/components/store/webgl/Interactive3DModels';
+} from '@/components/store/webgl/modelOptions';
 import { getEffectivePrice, getSupportedCategories } from '@/lib/productUtils';
 import type { Category, Product } from '@/types';
 
@@ -51,7 +51,23 @@ export function HardwareLab3DSection({ categories, products }: HardwareLab3DSect
   const [dpiBoost, setDpiBoost] = useState<boolean>(false);
   const [pressedKeys, setPressedKeys] = useState<Set<number>>(() => new Set());
 
-  if (supportedModules.length === 0) return null;
+  const viewport = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const hasModels = supportedModules.length > 0;
+  useEffect(() => {
+    if (!hasModels || mounted || !viewport.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      queueMicrotask(() => setMounted(true));
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setMounted(true);
+    }, { rootMargin: '450px 0px' });
+    observer.observe(viewport.current);
+    return () => observer.disconnect();
+  }, [hasModels, mounted]);
+
+  if (!hasModels) return null;
 
   const activeModule =
     supportedModules.find((m) => m.cat.slug === selectedSlug) || supportedModules[0];
@@ -89,14 +105,14 @@ export function HardwareLab3DSection({ categories, products }: HardwareLab3DSect
         <div className="grid min-w-0 lg:grid-cols-[1.15fr_0.85fr]">
           {/* Interactive 3D Viewport */}
           <div className="relative h-[250px] min-w-0 overflow-hidden border-b border-white/10 bg-gradient-to-br from-[#041229] via-[#07204a] to-[#0B1220] sm:h-[360px] lg:h-[440px] lg:border-r lg:border-b-0">
-            <div className="relative z-10 h-full w-full">
-              <Interactive3DShowcaseCanvas
+            <div ref={viewport} className="relative z-10 h-full w-full">
+              {mounted && <Interactive3DShowcaseCanvas
                 mode={mode}
                 explode={explodeAmount}
                 dpiBoost={dpiBoost}
                 pressedKeys={pressedKeys}
                 onPressKey={handleKeyPress}
-              />
+              />}
             </div>
 
             {/* Bottom Controls Overlay */}

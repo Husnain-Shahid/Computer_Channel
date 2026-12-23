@@ -103,7 +103,8 @@ export function FeaturedProductsSection({
         </div>
       ) : products.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50/70 p-10 text-center text-sm text-slate-500 sm:p-12">
-          No active products available yet. Sign in as Admin to add products.
+          No products are listed right now.{' '}
+          <Link href="/location" className="font-semibold text-[#0B4392] underline">Contact the store</Link> for availability.
         </div>
       ) : (
         <div className="space-y-6 sm:space-y-8">

@@ -6,17 +6,7 @@ import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-
 import * as THREE from 'three';
 import { useAdaptiveGraphics, useViewportActive } from '@/hooks/useAdaptiveGraphics';
 
-export type Supported3DMode = 'laptop' | 'pc' | 'gaming' | 'keyboard' | 'audio';
-
-export function resolveCategory3DMode(categoryName: string): Supported3DMode | null {
-  const lower = (categoryName || '').toLowerCase();
-  if (/laptop|notebook|ultrabook|macbook/i.test(lower)) return 'laptop';
-  if (/\bpc\b|desktop|workstation|tower/i.test(lower)) return 'pc';
-  if (/gam|esport|mouse|rtx/i.test(lower)) return 'gaming';
-  if (/key\s*board|keyboard|periph|accessor/i.test(lower)) return 'keyboard';
-  if (/headphone|headset|audio|speaker/i.test(lower)) return 'audio';
-  return null;
-}
+import type { Supported3DMode } from './modelOptions';
 
 /* -------------------------------------------------------------------------- */
 /* 1. Exploded & 360° Laptop Model                                            */
