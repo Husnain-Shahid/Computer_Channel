@@ -6,6 +6,7 @@ import type { Category, DailyUpdate, Offer, Product } from '@/types';
 import { connection } from 'next/server';
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/' },
   title: 'Computer Channel — Smart Computer Store & Inventory System',
   description:
     'Join the digital revolution. Shop new & certified pre-owned laptops, desktop computers, gaming hardware, and peripherals with real-time stock at Computer Channel.',

@@ -3,6 +3,8 @@ import { RoleRoute } from '@/components/auth/RoleGuard';
 import { StoreNavbar } from '@/components/store/StoreNavbar';
 import { StoreFooter } from '@/components/store/StoreFooter';
 
+export const metadata = { robots: { index: false } };
+
 export default function CustomerLayout({ children }: { children: ReactNode }) {
   return (
     <RoleRoute role="customer">

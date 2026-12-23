@@ -1,3 +1,4 @@
+import { siteOrigin } from '@/lib/storeSeo';
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Space_Grotesk } from 'next/font/google';
 import { AuthProvider } from '@/context/AuthContext';
@@ -23,6 +24,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin),
   title: 'Computer Channel — Smart Computer Store & Inventory System',
   description:
     'Shop new & certified laptops, desktop computers, gaming rigs, GPUs, CPUs, RAM, SSDs, and PC peripherals with real-time stock and order tracking at Computer Channel.',

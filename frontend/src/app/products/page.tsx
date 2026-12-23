@@ -6,6 +6,7 @@ import type { Category, Product } from '@/types';
 import { connection } from 'next/server';
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/products' },
   title: 'Hardware Catalogue — Computer Channel',
   description:
     'Browse laptops, desktop PCs, gaming equipment, and accessories with real-time stock, specification filters, and verified pricing at Computer Channel.',
