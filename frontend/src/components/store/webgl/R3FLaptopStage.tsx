@@ -1,5 +1,7 @@
 'use client';
 
+import { FrameBudget } from './FrameBudget';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, RoundedBox } from '@react-three/drei';
@@ -691,6 +693,7 @@ export function R3FLaptopStage({
         }}
         onError={() => setWebglError(true)}
       >
+        <FrameBudget maxDpr={adaptive.maxDpr} />
         {/* Soft Neutral Studio Softbox Lighting Rig */}
         <ambientLight intensity={0.48} color="#dbeafe" />
         <directionalLight

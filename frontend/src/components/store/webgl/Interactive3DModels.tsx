@@ -1,5 +1,7 @@
 'use client';
 
+import { FrameBudget } from './FrameBudget';
+
 import { useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
@@ -469,7 +471,7 @@ export function Interactive3DShowcaseCanvas({
   if (failed) {
     return (
       <div className="flex h-full w-full items-center justify-center rounded-2xl bg-[#041229] text-xs font-mono text-slate-300">
-        3D Preview Active
+        3D preview unavailable on this device
       </div>
     );
   }
@@ -477,7 +479,7 @@ export function Interactive3DShowcaseCanvas({
   return (
     <div ref={wrapperRef} className="h-full w-full">
       <Canvas
-        frameloop={isViewportActive ? 'always' : 'demand'}
+        frameloop={isViewportActive && !adaptive.reducedMotion ? 'always' : 'demand'}
         shadows={adaptive.enableShadows ? 'percentage' : false}
         dpr={[1, adaptive.maxDpr]}
         camera={{
@@ -487,6 +489,7 @@ export function Interactive3DShowcaseCanvas({
         gl={{ antialias: adaptive.tier !== 'low', alpha: true, powerPreference: 'high-performance' }}
         onError={() => setFailed(true)}
       >
+        <FrameBudget maxDpr={adaptive.maxDpr} />
       <ambientLight intensity={0.45} color="#cbd5e1" />
       <directionalLight position={[4, 6, 5]} intensity={2.1} castShadow />
       <spotLight position={[-4, 3, -3]} intensity={10} color="#1D4ED8" />
