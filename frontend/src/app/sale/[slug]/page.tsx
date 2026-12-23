@@ -11,7 +11,7 @@ export async function generateMetadata({
   const { slug } = await params;
   try {
     const res = await fetch(`${backendOrigin}/api/sales/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 30 },
+      next: { revalidate: 30, tags: ['storefront'] },
     });
     if (res.ok) {
       const data = await res.json();

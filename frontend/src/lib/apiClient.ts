@@ -1,3 +1,4 @@
+import { invalidateCache } from './quickCache';
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { AuthUserSummary } from '@/types';
 
@@ -48,7 +49,25 @@ apiClient.interceptors.request.use((config) => {
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  async (response) => {
+    const { method, url } = response.config;
+    if (memoryAccessToken && /^\/admin\/(products|inventory|categories|offers|sales|daily-updates|reviews|orders|updates)(\/|$|\?)/.test(url || '') &&
+        ['post', 'put', 'patch', 'delete'].includes(method || '')) {
+      invalidateCache();
+      try {
+        const refreshed = await fetch('/store-cache', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + memoryAccessToken },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!refreshed.ok) console.warn('Store refresh delayed until scheduled revalidation.');
+      } catch {
+        // The edit already succeeded. Never retry the mutation if invalidation fails.
+        console.warn('Store refresh delayed until scheduled revalidation.');
+      }
+    }
+    return response;
+  },
   async (error: AxiosError<ApiErrorResponse>) => {
     const originalRequest = error.config as RetryableRequestConfig | undefined;
     const status = error.response?.status;

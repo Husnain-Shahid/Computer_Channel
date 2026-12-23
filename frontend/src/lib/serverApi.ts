@@ -1,4 +1,4 @@
-const BACKEND_ORIGIN =
+export const BACKEND_ORIGIN =
   process.env.BACKEND_ORIGIN ||
   process.env.NEXT_PUBLIC_BACKEND_ORIGIN ||
   'http://localhost:5000';
@@ -17,9 +17,10 @@ export async function fetchServerJson<T>(path: string, timeoutMs = 2500): Promis
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    const ttl = publicTtl.get(normalizedPath);
+    const ttl = publicTtl.get(normalizedPath) ??
+      (/^\/products\?limit=100&page=[1-9]\d*$/.test(normalizedPath) ? 30 : undefined);
     const res = await fetch(`${BACKEND_ORIGIN}/api${normalizedPath}`, {
-      ...(ttl ? { next: { revalidate: ttl } } : { cache: 'no-store' as const }),
+      ...(ttl ? { next: { revalidate: ttl, tags: ['storefront'] } } : { cache: 'no-store' as const }),
       signal: controller.signal,
     });
     if (!res.ok) return null;
