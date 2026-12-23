@@ -24,35 +24,11 @@ import { StoreNavbar } from '@/components/store/StoreNavbar';
 import { StoreFooter } from '@/components/store/StoreFooter';
 import { ProductCard } from '@/components/store/ProductCard';
 import { useAuth } from '@/context/AuthContext';
-import { apiClient, formatApiError } from '@/lib/apiClient';
+import { apiClient } from '@/lib/apiClient';
 import { getCached, isCacheFresh, setCached } from '@/lib/quickCache';
-import {
-  COLOR_OPTIONS,
-  HARDWARE_SPEC_GROUPS,
-  normalizeSpecToken,
-} from '@/lib/hardwareSpecs';
-import {
-  getEffectivePrice,
-  getSupportedCategories,
-  isUsedLaptopProduct,
-} from '@/lib/productUtils';
-import type { Category, Product } from '@/types';
+import type { CatalogPage, ConditionFilter } from '@/lib/catalog';
 
-type ConditionFilter = 'all' | 'new' | 'used';
-
-function getSpecValue(
-  specs: Record<string, string | number | boolean> | undefined,
-  targetKey: string
-): string | null {
-  if (!specs) return null;
-  const targetNorm = normalizeSpecToken(targetKey);
-  for (const [k, v] of Object.entries(specs)) {
-    if (normalizeSpecToken(k) === targetNorm) {
-      return String(v).trim();
-    }
-  }
-  return null;
-}
+type CatalogProps = { initial: CatalogPage | null; initialQuery: string };
 
 function pickCategoryIcon(name: string) {
   const lower = name.toLowerCase();
@@ -66,18 +42,10 @@ function pickCategoryIcon(name: string) {
   return Cpu;
 }
 
-function ProductsCatalogInner({
-  initialProducts,
-  initialCategories,
-}: {
-  initialProducts: Product[];
-  initialCategories: Category[];
-}) {
+function ProductsCatalogInner({ initial, initialQuery }: CatalogProps) {
   const searchParams = useSearchParams();
   const { user } = useAuth();
-
-  const [allProducts, setAllProducts] = useState<Product[]>(initialProducts);
-  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [data, setData] = useState(initial);
   const [wishlistNames, setWishlistNames] = useState<string[]>([]);
 
   const initialConditionParam = (searchParams.get('condition') || '').toLowerCase();
@@ -117,64 +85,55 @@ function ProductsCatalogInner({
     'Drive Type': false,
     'Screen Size': false,
   });
-  const [loading, setLoading] = useState(initialProducts.length === 0);
+  const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileSortOpen, setMobileSortOpen] = useState(false);
 
+  const [retry, setRetry] = useState(0);
+  const [lastQuery, setLastQuery] = useState(initial ? initialQuery : null);
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (category) params.set('category', category);
+  for (const brand of selectedBrands) params.append('brand', brand);
+  if (condition !== 'all') params.set('condition', condition);
+  for (const color of selectedColors) params.append('color', color);
+  for (const [key, values] of Object.entries(selectedSpecs)) {
+    for (const value of values) params.append('spec.' + key, value);
+  }
+  if (minPrice) params.set('min', minPrice);
+  if (maxPrice) params.set('max', maxPrice);
+  if (discountOnly) params.set('discount', '1');
+  if (inStockOnly) params.set('stock', '1');
+  if (sort !== 'newest') params.set('sort', sort);
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+
   useEffect(() => {
-    let active = true;
-    if (initialProducts.length > 0) {
-      setCached('catalog:products', initialProducts);
+    if (lastQuery === query) {
+      queueMicrotask(() => { setLoading(false); setError(''); });
+      return;
     }
-    if (initialCategories.length > 0) {
-      setCached('store:categories', initialCategories);
-    }
-
-    const cachedAll = getCached<Product[]>('catalog:products');
-    const cachedCats = getCached<Category[]>('store:categories');
-    if (initialProducts.length === 0 && cachedAll) {
-      Promise.resolve().then(() => {
-        if (!active) return;
-        setAllProducts(cachedAll);
-        if (cachedCats) setCategories(cachedCats);
-        setLoading(false);
-      });
-    }
-
-    if (
-      (initialProducts.length > 0 || isCacheFresh('catalog:products', 30_000)) &&
-      (initialCategories.length > 0 || isCacheFresh('store:categories', 30_000))
-    ) {
-      return () => {
-        active = false;
-      };
-    }
-
-    Promise.all([
-      apiClient.get<{ products: Product[] }>('/products', { params: { limit: 100 } }),
-      apiClient.get<{ categories: Category[] }>('/categories'),
-    ])
-      .then(([pRes, cRes]) => {
-        if (!active) return;
-        const nextProducts = pRes.data.products || [];
-        const nextCategories = cRes.data.categories || [];
-        setCached('catalog:products', nextProducts);
-        setCached('store:categories', nextCategories);
-        setAllProducts(nextProducts);
-        setCategories(nextCategories);
-      })
-      .catch((err) => {
-        if (active) setError(formatApiError(err, 'Failed to load catalog'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [initialProducts, initialCategories]);
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch('/catalog-data?' + query, { signal: controller.signal });
+        if (!res.ok) throw new Error('The catalogue is temporarily unavailable.');
+        const next: CatalogPage = await res.json();
+        if (controller.signal.aborted) return;
+        setData(next);
+        if (next.page !== page) setPage(next.page);
+        setLastQuery(query);
+      } catch {
+        if (!controller.signal.aborted) setError('The catalogue is temporarily unavailable.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, lastQuery, retry, page]);
 
   useEffect(() => {
     if (user?.role !== 'customer') return;
@@ -210,156 +169,11 @@ function ProductsCatalogInner({
     [user?.role, wishlistNames]
   );
 
-  const supportedCategories = useMemo(
-    () => getSupportedCategories(categories, allProducts),
-    [categories, allProducts]
-  );
-
-  const scopedProducts = useMemo(() => {
-    if (!category) return allProducts;
-    return allProducts.filter((p) => p.category.toLowerCase() === category.toLowerCase());
-  }, [allProducts, category]);
-
-  const conditionCounts = useMemo(() => {
-    let usedCount = 0;
-    let newCount = 0;
-    for (const p of scopedProducts) {
-      if (isUsedLaptopProduct(p)) usedCount += 1;
-      else newCount += 1;
-    }
-    return { all: scopedProducts.length, newCount, usedCount };
-  }, [scopedProducts]);
-
-  const brandFacets = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of scopedProducts) {
-      if (p.brand) counts.set(p.brand, (counts.get(p.brand) || 0) + 1);
-    }
-    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [scopedProducts]);
-
-  const colorFacets = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const c of COLOR_OPTIONS) counts.set(c, 0);
-    for (const p of scopedProducts) {
-      const val = getSpecValue(p.specs, 'Color');
-      if (val) {
-        const existingKey =
-          Array.from(counts.keys()).find(
-            (k) => normalizeSpecToken(k) === normalizeSpecToken(val)
-          ) || val;
-        counts.set(existingKey, (counts.get(existingKey) || 0) + 1);
-      }
-    }
-    return Array.from(counts.entries());
-  }, [scopedProducts]);
-
-  const specSectionsWithCounts = useMemo(() => {
-    return HARDWARE_SPEC_GROUPS.map((sec) => {
-      const counts = new Map<string, number>();
-      for (const defVal of sec.options) counts.set(defVal, 0);
-
-      for (const p of scopedProducts) {
-        const val = getSpecValue(p.specs, sec.key);
-        if (val) {
-          const match =
-            Array.from(counts.keys()).find(
-              (k) => normalizeSpecToken(k) === normalizeSpecToken(val)
-            ) || val;
-          counts.set(match, (counts.get(match) || 0) + 1);
-        }
-      }
-
-      return {
-        key: sec.key,
-        label: sec.label,
-        options: Array.from(counts.entries()),
-      };
-    });
-  }, [scopedProducts]);
-
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const min = minPrice !== '' ? Number(minPrice) : null;
-    const max = maxPrice !== '' ? Number(maxPrice) : null;
-
-    const result = scopedProducts.filter((p) => {
-      if (condition === 'used' && !isUsedLaptopProduct(p)) return false;
-      if (condition === 'new' && isUsedLaptopProduct(p)) return false;
-
-      if (
-        selectedBrands.length > 0 &&
-        !selectedBrands.some((b) => b.toLowerCase() === p.brand.toLowerCase())
-      ) {
-        return false;
-      }
-
-      if (selectedColors.length > 0) {
-        const prodColor = getSpecValue(p.specs, 'Color');
-        if (
-          !prodColor ||
-          !selectedColors.some((c) => normalizeSpecToken(c) === normalizeSpecToken(prodColor))
-        ) {
-          return false;
-        }
-      }
-
-      if (discountOnly && (p.discount || 0) <= 0 && !p.sale) return false;
-      if (inStockOnly && (p.stock || 0) <= 0) return false;
-
-      const effectivePrice = getEffectivePrice(p);
-      if (min !== null && !Number.isNaN(min) && effectivePrice < min) return false;
-      if (max !== null && !Number.isNaN(max) && effectivePrice > max) return false;
-
-      if (q) {
-        const specHay = Object.values(p.specs || {}).join(' ');
-        const hay = `${p.name} ${p.brand} ${p.category} ${p.description || ''} ${specHay}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-
-      for (const [specKey, allowedVals] of Object.entries(selectedSpecs)) {
-        if (allowedVals.length === 0) continue;
-        const prodVal = getSpecValue(p.specs, specKey);
-        if (
-          !prodVal ||
-          !allowedVals.some(
-            (allowed) => normalizeSpecToken(allowed) === normalizeSpecToken(prodVal)
-          )
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    if (sort === 'price_asc') {
-      return [...result].sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
-    }
-    if (sort === 'price_desc') {
-      return [...result].sort((a, b) => getEffectivePrice(b) - getEffectivePrice(a));
-    }
-    if (sort === 'discount_desc') {
-      return [...result].sort((a, b) => (b.discount || 0) - (a.discount || 0));
-    }
-    return result;
-  }, [
-    scopedProducts,
-    condition,
-    selectedBrands,
-    selectedColors,
-    selectedSpecs,
-    minPrice,
-    maxPrice,
-    discountOnly,
-    inStockOnly,
-    search,
-    sort,
-  ]);
-
-  const pageSize = 12;
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
-  const paginatedProducts = filteredProducts.slice((page - 1) * pageSize, page * pageSize);
+  const {
+    supportedCategories = [], conditionCounts = { all: 0, newCount: 0, usedCount: 0 },
+    brandFacets = [], colorFacets = [], specSectionsWithCounts = [],
+    totalPages = 1, paginatedProducts = [], total = 0, allCount = 0,
+  } = data ?? {};
 
   const toggleSection = (key: string) =>
     setOpenSections((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
@@ -508,7 +322,7 @@ function ProductsCatalogInner({
           >
             <Cpu className="h-3.5 w-3.5" />
             <span>All Categories</span>
-            <span className="font-mono text-[10px] opacity-80">({allProducts.length})</span>
+            <span className="font-mono text-[10px] opacity-80">({allCount})</span>
           </button>
 
           {supportedCategories.map((cat) => {
@@ -547,7 +361,7 @@ function ProductsCatalogInner({
                 {chip.label}
                 <button
                   type="button"
-                  onClick={chip.onRemove}
+                  onClick={() => { setPage(1); chip.onRemove(); }}
                   className="rounded-full p-0.5 text-[#0B4392] hover:bg-[#0B4392] hover:text-white"
                   aria-label={`Remove ${chip.label}`}
                 >
@@ -578,11 +392,11 @@ function ProductsCatalogInner({
 
             <div className="ml-auto flex items-center gap-3">
               <span className="font-mono text-xs text-slate-500">
-                {filteredProducts.length} item{filteredProducts.length === 1 ? '' : 's'}
+                {total} item{total === 1 ? '' : 's'}
               </span>
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value)}
+                onChange={(e) => { setPage(1); setSort(e.target.value); }}
                 aria-label="Sort products"
                 className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-[#0B4392] focus:outline-none"
               >
@@ -915,7 +729,7 @@ function ProductsCatalogInner({
           <div className="min-w-0">
             {error && (
               <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
+                {error} <button onClick={() => setRetry(n => n + 1)} className="underline">Retry</button>
               </div>
             )}
 
@@ -925,6 +739,10 @@ function ProductsCatalogInner({
                   <div key={n} className="h-60 sm:h-80 animate-pulse rounded-xl sm:rounded-2xl bg-slate-100" />
                 ))}
               </div>
+            ) : error ? null : allCount === 0 ? (
+              <p className="rounded-2xl bg-slate-50 p-8 text-center">No products are listed right now.{' '}
+                <Link href="/location" className="font-semibold underline">Contact the store</Link> for availability.
+              </p>
             ) : paginatedProducts.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50/70 p-10 sm:p-14 text-center">
                 <Cpu className="mx-auto h-10 w-10 text-slate-300" />
@@ -971,7 +789,7 @@ function ProductsCatalogInner({
                     >
                       Previous
                     </button>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                    {Array.from({ length: Math.min(7, totalPages) }, (_, i) => Math.max(1, Math.min(page - 3, totalPages - 6)) + i).map((num) => (
                       <button
                         key={num}
                         type="button"
@@ -1084,36 +902,15 @@ function ProductsCatalogInner({
   );
 }
 
-function ProductsCatalogRouterWrapper({
-  initialProducts,
-  initialCategories,
-}: {
-  initialProducts: Product[];
-  initialCategories: Category[];
-}) {
+function ProductsCatalogRouterWrapper(props: CatalogProps) {
   const searchParams = useSearchParams();
-  return (
-    <ProductsCatalogInner
-      key={searchParams.toString()}
-      initialProducts={initialProducts}
-      initialCategories={initialCategories}
-    />
-  );
+  return <ProductsCatalogInner key={searchParams.toString()} {...props} />;
 }
 
-export function ProductsCatalogClient({
-  initialProducts = [],
-  initialCategories = [],
-}: {
-  initialProducts?: Product[];
-  initialCategories?: Category[];
-}) {
+export function ProductsCatalogClient(props: CatalogProps) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-white" />}>
-      <ProductsCatalogRouterWrapper
-        initialProducts={initialProducts}
-        initialCategories={initialCategories}
-      />
+      <ProductsCatalogRouterWrapper {...props} />
     </Suspense>
   );
 }
