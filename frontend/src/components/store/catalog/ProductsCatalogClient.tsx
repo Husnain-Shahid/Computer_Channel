@@ -179,24 +179,23 @@ function ProductsCatalogInner({
   useEffect(() => {
     if (user?.role !== 'customer') return;
     let active = true;
-    const cachedWishlist = getCached<string[]>('store:wishlistNames');
-    if (cachedWishlist) {
-      Promise.resolve().then(() => {
-        if (active) setWishlistNames(cachedWishlist);
-      });
-    }
+    const wishlistKey = 'store:wishlistNames:' + (user._id || user.id || user.email);
+    const cachedWishlist = getCached<string[]>(wishlistKey);
+    Promise.resolve().then(() => {
+      if (active) setWishlistNames(cachedWishlist ?? []);
+    });
     const loadWishlist = () => {
       apiClient
         .get<{ items: Array<{ productName: string }> }>('/wishlist')
         .then((res) => {
           if (!active) return;
           const names = (res.data.items || []).map((i) => i.productName);
-          setCached('store:wishlistNames', names);
+          setCached(wishlistKey, names);
           setWishlistNames(names);
         })
         .catch(() => {});
     };
-    if (!isCacheFresh('store:wishlistNames', 30_000)) {
+    if (!isCacheFresh(wishlistKey, 30_000)) {
       loadWishlist();
     }
     window.addEventListener('cc-wishlist-updated', loadWishlist);

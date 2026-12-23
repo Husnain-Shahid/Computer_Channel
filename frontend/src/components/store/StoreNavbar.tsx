@@ -162,11 +162,9 @@ export function StoreNavbar({ transparentOverHero }: { transparentOverHero?: boo
     if (user?.role !== 'customer') return;
     let active = true;
     const cachedCartCount = getCached<number>('cart:count');
-    if (typeof cachedCartCount === 'number') {
-      Promise.resolve().then(() => {
-        if (active) setCartCount(cachedCartCount);
-      });
-    }
+    Promise.resolve().then(() => {
+      if (active) setCartCount(cachedCartCount ?? 0);
+    });
 
     if (!isCacheFresh('cart:count', 15_000)) {
       apiClient
@@ -198,6 +196,7 @@ export function StoreNavbar({ transparentOverHero }: { transparentOverHero?: boo
       apiClient
         .get<{ cart: Cart }>('/cart')
         .then((res) => {
+          if (!active) return;
           const nextCart = res.data.cart || { items: [], subtotal: 0 };
           const count = nextCart.items.reduce((sum, item) => sum + item.quantity, 0);
           setCached('cart:data', nextCart);
@@ -217,25 +216,24 @@ export function StoreNavbar({ transparentOverHero }: { transparentOverHero?: boo
   useEffect(() => {
     if (user?.role !== 'customer') return;
     let active = true;
-    const cachedWishlist = getCached<string[]>('store:wishlistNames');
-    if (cachedWishlist) {
-      Promise.resolve().then(() => {
-        if (active) setWishlistCount(cachedWishlist.length);
-      });
-    }
+    const wishlistKey = 'store:wishlistNames:' + (user._id || user.id || user.email);
+    const cachedWishlist = getCached<string[]>(wishlistKey);
+    Promise.resolve().then(() => {
+      if (active) setWishlistCount(cachedWishlist?.length ?? 0);
+    });
     const syncWishlist = () => {
       apiClient
         .get<{ items: Array<{ productName: string }> }>('/wishlist')
         .then((res) => {
           if (!active) return;
           const names = (res.data.items || []).map((i) => i.productName);
-          setCached('store:wishlistNames', names);
+          setCached(wishlistKey, names);
           setWishlistCount(names.length);
         })
         .catch(() => {});
     };
 
-    if (!isCacheFresh('store:wishlistNames', 30_000)) {
+    if (!isCacheFresh(wishlistKey, 30_000)) {
       syncWishlist();
     }
 

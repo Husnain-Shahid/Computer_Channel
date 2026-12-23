@@ -1,5 +1,6 @@
 'use client';
 
+import { invalidateCache } from '@/lib/quickCache';
 import {
   createContext,
   useCallback,
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   const applySession = useCallback((token: string | null, userData?: User | null) => {
+    invalidateCache();
     setMemoryAccessToken(token);
     setAccessTokenState(token || null);
     if (userData !== undefined) {
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearSession = useCallback(() => {
+    invalidateCache();
     setMemoryAccessToken(null);
     setAccessTokenState(null);
     setUser(null);
