@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLightweightMode } from '@/hooks/useLightweightMode';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowRight, Box, Layers, Mouse, RotateCw } from 'lucide-react';
@@ -53,7 +54,8 @@ export function HardwareLab3DSection({ categories, products }: HardwareLab3DSect
 
   const viewport = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
-  const hasModels = supportedModules.length > 0;
+  const lightweight = useLightweightMode();
+  const hasModels = !lightweight && supportedModules.length > 0;
   useEffect(() => {
     if (!hasModels || mounted || !viewport.current) return;
     if (typeof IntersectionObserver === 'undefined') {

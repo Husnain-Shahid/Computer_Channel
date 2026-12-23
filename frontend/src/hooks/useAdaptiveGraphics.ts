@@ -18,12 +18,13 @@ export function useAdaptiveGraphics(): AdaptiveGraphicsProfile {
   });
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const cores = navigator.hardwareConcurrency || 8;
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8;
 
-    queueMicrotask(() => {
+    const update = () => {
+      const reduced = media.matches;
       if (reduced || cores <= 2 || mem <= 2) {
         setProfile({
           tier: 'low',
@@ -46,7 +47,10 @@ export function useAdaptiveGraphics(): AdaptiveGraphicsProfile {
           reducedMotion: false,
         });
       }
-    });
+    };
+    queueMicrotask(update);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
   }, []);
 
   return profile;
@@ -71,6 +75,7 @@ export function useViewportActive(ref: RefObject<Element | null>, rootMargin = '
     const onVisibility = () => {
       setTabVisible(document.visibilityState === 'visible');
     };
+    queueMicrotask(onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {

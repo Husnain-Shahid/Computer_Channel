@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useLightweightMode } from '@/hooks/useLightweightMode';
 import dynamic from 'next/dynamic';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -31,6 +32,7 @@ const SCENE_LABELS = [
 
 export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: HeroShowcase3DProps) {
   void _featuredProducts;
+  const lightweight = useLightweightMode();
   const [finishIdx, setFinishIdx] = useState(0);
   const [filmOpen, setFilmOpen] = useState(false);
 
@@ -51,39 +53,30 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
     const sectionEl = sectionRef.current;
     if (!sectionEl) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
+    if (lightweight) return;
     const ctx = gsap.context(() => {
-      if (prefersReduced) {
-        motionRef.current.entranceProgress = 1;
-        setIntroDone(true);
-      } else {
-        entranceTweenRef.current = gsap.to(motionRef.current, {
-          entranceProgress: 1,
-          duration: 1.8,
-          ease: 'power2.out',
-          onComplete: () => setIntroDone(true),
-        });
+      entranceTweenRef.current = gsap.to(motionRef.current, {
+        entranceProgress: 1,
+        duration: 1.8,
+        ease: 'power2.out',
+        onComplete: () => setIntroDone(true),
+      });
 
-        if (leftCopyRef.current) {
-          gsap.fromTo(
-            leftCopyRef.current.children,
-            { opacity: 0, y: 18 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.9,
-              stagger: 0.08,
-              delay: 0.4,
-              ease: 'power2.out',
-            }
-          );
-        }
+      if (leftCopyRef.current) {
+        gsap.fromTo(
+          leftCopyRef.current.children,
+          { opacity: 0, y: 18 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.9,
+            stagger: 0.08,
+            delay: 0.4,
+            ease: 'power2.out',
+          }
+        );
       }
 
-      if (prefersReduced) return;
       const motion = motionRef.current;
       scrollTriggerRef.current = ScrollTrigger.create({
         trigger: sectionEl,
@@ -120,8 +113,10 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
       scrollTriggerRef.current?.kill(true);
       scrollTriggerRef.current = null;
       ctx.revert();
+      entranceTweenRef.current = null;
+      if (leftCopyRef.current) gsap.set(leftCopyRef.current, { clearProps: 'opacity,transform,pointerEvents' });
     };
-  }, []);
+  }, [lightweight]);
 
   const handleSkipIntro = () => {
     if (entranceTweenRef.current) {
@@ -169,18 +164,25 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
 
         {/* Full-Bleed Bezel-Less 3D Laptop Canvas (Scroll-Only Video Zoom) */}
         <div className="absolute inset-0 z-10">
-          <R3FLaptopStage
+          {lightweight ? (
+            <div aria-hidden="true" className="absolute left-1/2 top-[13%] w-[65%] max-w-xl -translate-x-1/2 lg:left-[73%] lg:top-[28%] lg:w-[42%]">
+              <div className="grid aspect-video place-items-center rounded-t-xl border-[6px] bg-gradient-to-br from-blue-500 via-blue-900 to-slate-950 shadow-2xl" style={{ borderColor: selectedFinish.swatchHex }}>
+                <span className="font-display text-lg font-bold text-white lg:text-3xl">Computer Channel</span>
+              </div>
+              <div className="-mx-[8%] h-3 rounded-b-xl" style={{ background: selectedFinish.swatchHex }} />
+            </div>
+          ) : <R3FLaptopStage
             product={null}
             finish={selectedFinish}
             motionRef={motionRef}
-          />
+          />}
         </div>
 
         {/* Full-Screen Inside-Laptop Store Technology Sequence */}
-        <ShaderImmersionOverlay
+        {!lightweight && <ShaderImmersionOverlay
           motionRef={motionRef}
           onSkipToCatalog={handleSkipToCatalog}
-        />
+        />}
 
         {/* Minimalist Uncrowded Entry Headline */}
         <div className="pointer-events-none relative z-20 mx-auto flex w-full max-w-[1320px] flex-1 items-end px-3 pt-16 pb-3 sm:px-8 sm:pt-20 sm:pb-6 lg:items-center lg:py-8">
@@ -256,7 +258,7 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
         <div className="relative z-30 mx-auto flex w-full max-w-[1320px] items-center justify-between gap-2 px-4 pb-3.5 sm:px-8 sm:pb-5">
           <div className="hidden items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-slate-400 sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-[#F45E0C]" />
-            <span>{SCENE_LABELS[sceneIdx]}</span>
+            <span>{SCENE_LABELS[lightweight ? 0 : sceneIdx]}</span>
           </div>
 
           <div className="flex flex-col items-center gap-1 sm:mx-auto">
@@ -269,7 +271,7 @@ export function HeroShowcase3D({ featuredProducts: _featuredProducts = [] }: Her
           </div>
 
           <div className="flex items-center gap-2">
-            {!introDone && (
+            {!lightweight && !introDone && (
               <button
                 type="button"
                 onClick={handleSkipIntro}
