@@ -102,7 +102,15 @@ function readable(e, role) {
     payments,
     note,
     source,
-    lines: lines.map(({ name, qty, total, units, warranty }) => ({
+    details: {
+      status: e.details?.status,
+      build: e.details?.build,
+      assembly: e.details?.assembly,
+      expected: e.details?.expected,
+      difference: e.details?.difference,
+    },
+    lines: lines.map(({ name, qty, price, total, units, warranty }) => ({
+      price,
       name,
       qty,
       total,
@@ -166,6 +174,12 @@ async function configure(session, p, c, e) {
     c.channel !== 'allocated' || c.floor <= p.stock,
     'POS allocation exceeds free stock',
   );
+  if (c.serialized && !b.units)
+    guard(
+      c.cost != null || p.stock === 0,
+      'Set unit cost before tracking existing serials',
+      400,
+    );
   const next = {
     ...b,
     sku: c.sku,
@@ -222,8 +236,11 @@ async function products(session, c, e, role) {
       id,
       name: p.name,
       category: p.category,
+      brand: p.brand,
+      sku: b.sku,
       qty,
       before: p.stock,
+      threshold: p.lowStockThreshold,
       warranty: b.warranty || 0,
     };
     if (c.kind === 'bulk') {
@@ -264,6 +281,7 @@ async function products(session, c, e, role) {
           400,
         );
         if (b.units) {
+          guard(cost != null, 'Use stock receipt to specify cost');
           guard(codes.length === qty, 'One new serial per unit required');
           for (const code of codes) {
             await Serial.create([{ code, product: id }], { session });
@@ -289,7 +307,10 @@ async function products(session, c, e, role) {
         p.isActive && p.channel !== 'online',
         'Unavailable at counter: ' + p.name,
       );
-      const total = Math.round((price * qty * (10000 - c.discount)) / 10000);
+      guard(Number.isSafeInteger(price * qty), 'Price exceeds safe range', 400);
+      const total = Number(
+        (BigInt(price * qty) * BigInt(10000 - c.discount) + 5000n) / 10000n,
+      );
       guard(total >= qty * (b.minPrice || 0), 'Minimum price for ' + p.name);
       if (role === 'cashier')
         guard(
@@ -405,6 +426,11 @@ async function refund(session, c, e) {
 async function execute(c, user) {
   const role = roleOf(user);
   guard(permissions[role]?.includes(c.kind), 'Permission denied', 403);
+  guard(
+    new Set(c.payments.map((p) => p.method)).size === c.payments.length,
+    'Duplicate payment method',
+    400,
+  );
   const actor = user.email,
     key = String(user._id) + ':' + c.key;
   const hash = crypto
@@ -531,7 +557,9 @@ async function execute(c, user) {
         );
     }
     await register(session, e);
-    return record(session, e);
+    const stored = await record(session, e);
+    await require('./shopAlerts')(session, stored);
+    return stored;
   };
   let result;
   try {

@@ -116,6 +116,8 @@ async function reserve(session, order, products) {
       id,
       name: p.name,
       category: p.category,
+      brand: p.brand,
+      sku: p.business?.sku,
       qty: item.quantity,
       total: money(item.lineTotal),
       ...picked,

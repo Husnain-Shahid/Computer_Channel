@@ -295,3 +295,58 @@ test('delivered online order records one sale and original cost; no second deduc
   assert.equal(rows.length, 1);
   assert.equal(rows[0].cost, 5000);
 });
+
+test('privileged export follows filters and produces typed Excel rows', async () => {
+  const p = await product('shared');
+  const entry = await ok({ ...sale(p), note: '=1+1' });
+  const res = await request(app)
+    .get(base + '/entries?export=excel&q=' + entry.ref)
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(res.status, 200);
+  assert.ok(res.text.includes(entry.ref));
+  assert.ok(res.text.includes('ss:Type="String">=1+1'));
+  assert.ok(res.text.endsWith('</Workbook>'));
+});
+
+test('audit imports verified historical deliveries once without touching current inventory', async () => {
+  const Order = require('../models/Order');
+  const History = require('../models/OrderStatusHistory');
+  const audit = require('../scripts/shopAudit');
+  const p = await product('shared');
+  const placed = await order(p);
+  await Order.updateOne({ _id: placed._id }, { $set: { status: 'Delivered' } });
+  await History.create({
+    orderId: placed.orderNumber,
+    previousStatus: 'Shipped',
+    newStatus: 'Delivered',
+    updatedBy: 'admin',
+  });
+  const dry = await audit();
+  assert.equal(dry.eligibleSales, 1);
+  assert.equal(dry.imported, 0);
+  assert.equal((await audit(true)).imported, 1);
+  assert.equal((await audit(true)).imported, 0);
+  assert.equal((await Product.findById(p.id)).stock, 6);
+});
+
+test('encrypted shop snapshot restores products, journal, and indexes to a fresh database', async () => {
+  const { snapshot, restore } = require('../scripts/shopBackup');
+  const secret = crypto.randomBytes(32);
+  const bytes = await snapshot(Product.db, secret);
+  const name = await restore(Product.db, bytes, secret);
+  const recovered = Product.db.getClient().db(name);
+  assert.notEqual(name, Product.db.name);
+  assert.equal(
+    await recovered.collection('products').countDocuments(),
+    await Product.countDocuments(),
+  );
+  assert.equal(
+    await recovered.collection(Entry.collection.name).countDocuments(),
+    await Entry.countDocuments(),
+  );
+  assert.ok(
+    (await recovered.collection(Entry.collection.name).indexes()).some(
+      (i) => i.unique && i.key.key,
+    ),
+  );
+});

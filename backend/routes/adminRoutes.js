@@ -294,7 +294,7 @@ router.post('/products', validate(createProductSchema), async (req, res, next) =
 router.put('/products/:id', validate(updateProductSchema), async (req, res, next) => {
   try {
     assertValidObjectId(req.params.id, 'Product');
-    const {stock,channel,...changes}=req.body;
+    const { stock, channel, ...changes } = req.body;
     if(channel!==undefined)return res.status(400).json({error:'Change channels in Business inventory'});
     const product = await Product.findOneAndUpdate(
       { _id:req.params.id, ...(stock===undefined ? {} : {stock}) },
@@ -302,8 +302,9 @@ router.put('/products/:id', validate(updateProductSchema), async (req, res, next
       { returnDocument: 'after', runValidators: true }
     );
     if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
+      return res.status(409).json({ error: 'Product or stock changed. Refresh before editing.' });
     }
+    require('../utils/saleService').clearSaleCache();
     return res.json({ product });
   } catch (err) {
     return next(err);
@@ -314,10 +315,11 @@ router.delete('/products/:id', async (req, res, next) => {
   try {
     assertValidObjectId(req.params.id, 'Product');
     const deleted = await Product.findByIdAndUpdate(req.params.id,{isActive:false});
+    require('../utils/saleService').clearSaleCache();
     if (!deleted) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    return res.json({ message: 'Product deleted' });
+    return res.json({ message: 'Product archived' });
   } catch (err) {
     return next(err);
   }

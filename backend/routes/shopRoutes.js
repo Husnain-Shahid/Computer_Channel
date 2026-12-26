@@ -108,6 +108,7 @@ const query = z.object({
   channel: str,
   method: str,
   actor: str,
+  export: z.literal('excel').optional(),
   category: str,
 });
 router.get('/stock', validate(query, 'query'), async (req, res) => {
@@ -210,6 +211,13 @@ router.get('/balances', validate(query, 'query'), async (req, res) => {
     key: /^(customer|supplier):/,
     $or: [{ key: regex }, { party: regex }],
   };
+  if (req.validatedQuery.export)
+    return require('../services/sheet')(
+      res,
+      Account.find(filter).sort({ balance: -1 }).lean().cursor(),
+      ['Account', 'Name', 'Due PKR'],
+      (r) => [r.key, r.party, r.balance / 100],
+    );
   res.json({
     items: await Account.find(filter)
       .sort({ balance: -1, _id: 1 })
@@ -266,14 +274,76 @@ router.get('/entries', validate(query, 'query'), async (req, res) => {
       'note',
       'source',
       'lines.name',
+      'lines.sku',
+      'lines.brand',
       'lines.units.code',
       'lines.codes',
     ].map((k) => ({ [k]: regex }));
+  }
+  if (req.validatedQuery.export) {
+    guard(full, 'Finance access required', 403);
+    const unit = (n) => (n == null ? '' : n / 100);
+    return require('../services/sheet')(
+      res,
+      Entry.find(match).sort({ at: -1, _id: -1 }).lean().cursor(),
+      [
+        'Date PKT',
+        'Reference',
+        'Kind',
+        'Channel',
+        'Party',
+        'Phone',
+        'Staff',
+        'Items',
+        'Amount PKR',
+        'Cost PKR',
+        'Paid PKR',
+        'Due at issue PKR',
+        'Notes',
+      ],
+      (e) => [
+        e.at.toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }),
+        e.ref,
+        e.kind,
+        e.channel,
+        e.party,
+        e.phone,
+        e.actor,
+        e.lines.map((l) => l.name + ' × ' + l.qty).join(', '),
+        unit(e.total),
+        unit(e.cost),
+        unit(e.paid),
+        unit(e.due),
+        e.note,
+      ],
+    );
   }
   const sales = { $in: ['$kind', ['sale', 'return']] };
   const when = (condition, value) => ({
     $sum: { $cond: [condition, value, 0] },
   });
+  const summary = (field, lines = false) => [
+    { $match: { kind: { $in: ['sale', 'return'] } } },
+    ...(lines
+      ? [
+          { $unwind: '$lines' },
+          ...(category ? [{ $match: { 'lines.category': category } }] : []),
+        ]
+      : []),
+    {
+      $group: {
+        _id: field,
+        sales: { $sum: lines ? '$lines.total' : '$total' },
+        qty: {
+          $sum: lines
+            ? '$lines.qty'
+            : { $cond: [{ $eq: ['$kind', 'sale'] }, 1, -1] },
+        },
+      },
+    },
+    { $sort: { sales: -1 } },
+    { $limit: 50 },
+  ];
   const [result] = await Entry.aggregate([
     { $match: match },
     { $sort: { at: -1, _id: -1 } },
@@ -321,6 +391,30 @@ router.get('/entries', validate(query, 'query'), async (req, res) => {
           { $sort: { qty: -1 } },
           { $limit: 20 },
         ],
+        channels: summary('$channel'),
+        staff: summary('$actor'),
+        categories: summary('$lines.category', true),
+        brands: summary('$lines.brand', true),
+        payments: [
+          { $unwind: '$payments' },
+          {
+            $group: {
+              _id: '$payments.method',
+              sales: {
+                $sum: {
+                  $cond: [
+                    {
+                      $in: ['$kind', ['pay', 'return', 'expense', 'purchase']],
+                    },
+                    { $multiply: [-1, '$payments.amount'] },
+                    '$payments.amount',
+                  ],
+                },
+              },
+              qty: { $sum: 1 },
+            },
+          },
+        ],
         days: [
           { $match: { kind: { $in: ['sale', 'return'] } } },
           {
@@ -345,7 +439,20 @@ router.get('/entries', validate(query, 'query'), async (req, res) => {
   res.json({
     items: result.items.map((e) => readable(e, req.shop)),
     total: totals.count,
-    ...(full ? { totals, days: result.days, products: result.products } : {}),
+    ...(full
+      ? {
+          totals,
+          days: result.days,
+          products: result.products,
+          groups: {
+            'Net sales by channel': result.channels,
+            'Recorded by': result.staff,
+            Categories: result.categories,
+            Brands: result.brands,
+            'Net payment flow': result.payments,
+          },
+        }
+      : {}),
   });
 });
 module.exports = router;
