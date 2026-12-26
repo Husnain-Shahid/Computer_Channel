@@ -95,6 +95,7 @@ const createProductSchema = z
     name: z.string().trim().min(2).max(150),
     brand: z.string().trim().min(1).max(80),
     category: z.string().trim().min(1).max(80),
+    channel: z.enum(['online','pos','shared']).optional(),
     price: z.number().min(0),
     discount: z.number().min(0).max(95).optional().default(0),
     stock: z.number().int().min(0),
@@ -293,9 +294,11 @@ router.post('/products', validate(createProductSchema), async (req, res, next) =
 router.put('/products/:id', validate(updateProductSchema), async (req, res, next) => {
   try {
     assertValidObjectId(req.params.id, 'Product');
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
+    const {stock,channel,...changes}=req.body;
+    if(channel!==undefined)return res.status(400).json({error:'Change channels in Business inventory'});
+    const product = await Product.findOneAndUpdate(
+      { _id:req.params.id, ...(stock===undefined ? {} : {stock}) },
+      { $set: changes },
       { returnDocument: 'after', runValidators: true }
     );
     if (!product) {
@@ -310,7 +313,7 @@ router.put('/products/:id', validate(updateProductSchema), async (req, res, next
 router.delete('/products/:id', async (req, res, next) => {
   try {
     assertValidObjectId(req.params.id, 'Product');
-    const deleted = await Product.findByIdAndDelete(req.params.id);
+    const deleted = await Product.findByIdAndUpdate(req.params.id,{isActive:false});
     if (!deleted) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -323,7 +326,7 @@ router.delete('/products/:id', async (req, res, next) => {
 router.put('/products/:id/stock', validate(stockUpdateSchema), async (req, res, next) => {
   try {
     assertValidObjectId(req.params.id, 'Product');
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).select('+business');
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -335,8 +338,11 @@ router.put('/products/:id/stock', validate(stockUpdateSchema), async (req, res, 
       return res.status(400).json({ error: 'Resulting stock cannot be negative' });
     }
 
-    product.stock = nextStock;
-    await product.save();
+    if(product.channel==='allocated'||product.business?.units) return res.status(409).json({error:'Use business inventory for managed stock'});
+    const result=await Product.updateOne({_id:product._id,stock:previousStock,updatedAt:product.updatedAt},{stock:nextStock});
+    if(!result.modifiedCount && previousStock!==nextStock)return res.status(409).json({error:'Stock changed. Refresh inventory.'});
+    product.stock=nextStock;
+    product.business=undefined;
 
     const diff = nextStock - previousStock;
     try {
@@ -467,8 +473,8 @@ router.put('/orders/:id/status', validate(orderStatusSchema), async (req, res, n
     }
 
     const previousStatus = order.status;
-    order.status = req.body.status;
-    await order.save();
+    const changed = await require('../services/books').transition(order,req.body.status,req.user);
+    order.status=changed.status;
 
     try {
       await OrderStatusHistory.create({

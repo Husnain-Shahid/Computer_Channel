@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+const {webFilter,onlineMinimum} = require('./availability');
 const Product = require('../models/Product');
 const Offer = require('../models/Offer');
 const SaleEvent = require('../models/SaleEvent');
@@ -88,8 +89,8 @@ async function executeOrderPlacement({ user, shippingAddress, requestedItems }) 
   const runCore = async (session = null) => {
     const productsQuery = Product.find({
       _id: { $in: productIds },
-      isActive: { $ne: false }
-    });
+      ...webFilter
+    }).select('+business');
     if (session) productsQuery.session(session);
     const products = await productsQuery;
 
@@ -117,8 +118,8 @@ async function executeOrderPlacement({ user, shippingAddress, requestedItems }) 
         const result = await Product.updateOne(
           {
             _id: product._id,
-            stock: { $gte: qty },
-            isActive: { $ne: false }
+            ...webFilter,
+            ...onlineMinimum(qty)
           },
           { $inc: { stock: -qty } },
           updateOpts
@@ -249,6 +250,7 @@ async function executeOrderPlacement({ user, shippingAddress, requestedItems }) 
 
       const createdOrders = await Order.create([orderPayload], session ? { session } : undefined);
       const order = createdOrders[0];
+      if(session) await require('../services/books').reserve(session,order,productMap);
 
       if (clearCartAfterOrder) {
         await Cart.updateOne(
@@ -285,6 +287,7 @@ async function executeOrderPlacement({ user, shippingAddress, requestedItems }) 
   };
 
   let outcome;
+  if(!supportsTransactions() && process.env.NODE_ENV!=='test')throw new AppError('Checkout requires a transaction-capable database',503);
   if (supportsTransactions()) {
     const session = await mongoose.startSession();
     try {

@@ -117,31 +117,8 @@ router.put(
       }
 
       const previousStatus = order.status;
-      order.status = 'Cancelled';
-      await order.save();
-
-      // Restore product stock and decrement sale soldCount atomically
-      await Promise.all([
-        ...order.items.map((item) =>
-          Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } })
-        ),
-        ...order.items
-          .filter((item) => item.saleEventId)
-          .map((item) =>
-            SaleEvent.updateOne(
-              {
-                _id: item.saleEventId,
-                items: {
-                  $elemMatch: {
-                    product: item.product,
-                    soldCount: { $gte: item.quantity }
-                  }
-                }
-              },
-              { $inc: { 'items.$.soldCount': -item.quantity } }
-            )
-          )
-      ]);
+      const changed = await require('../services/books').transition(order,'Cancelled',req.user);
+      order.status=changed.status;
       clearSaleCache();
 
       try {

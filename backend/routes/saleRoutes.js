@@ -71,7 +71,7 @@ router.get('/active', async (_req, res, next) => {
     }
 
     const activeProducts = allProductIds.length
-      ? await Product.find({ _id: { $in: allProductIds }, isActive: { $ne: false } }).lean()
+      ? await Product.find({ _id: { $in: allProductIds }, isActive: { $ne: false } }).web()
       : [];
     const productMap = new Map(activeProducts.map((p) => [String(p._id), p]));
 
@@ -204,7 +204,7 @@ router.get('/:slug', async (req, res, next) => {
 
     const productIds = (ev.items || []).map((i) => i.product);
     const activeProducts = productIds.length
-      ? await Product.find({ _id: { $in: productIds }, isActive: { $ne: false } }).lean()
+      ? await Product.find({ _id: { $in: productIds }, isActive: { $ne: false } }).web()
       : [];
     const productMap = new Map(activeProducts.map((p) => [String(p._id), p]));
 

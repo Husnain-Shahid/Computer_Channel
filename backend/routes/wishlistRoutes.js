@@ -14,7 +14,7 @@ router.get('/', async (req, res, next) => {
     const rawItems = await Wishlist.find({ userEmail: req.user.email }).sort({ addedAt: -1 }).lean();
     const productNames = rawItems.map((item) => item.productName).filter(Boolean);
     const products = productNames.length
-      ? await Product.find({ name: { $in: productNames }, isActive: { $ne: false } }).lean()
+      ? await Product.find({ name: { $in: productNames }, isActive: { $ne: false } }).web()
       : [];
     const productMap = new Map(products.map((p) => [p.name, p]));
 
@@ -33,7 +33,7 @@ router.get('/', async (req, res, next) => {
 router.post('/:productId', async (req, res, next) => {
   try {
     assertValidObjectId(req.params.productId, 'Product');
-    const product = await Product.findOne({ _id: req.params.productId, isActive: { $ne: false } }).lean();
+    const product = await Product.findOne({ _id: req.params.productId, isActive: { $ne: false } }).web();
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }

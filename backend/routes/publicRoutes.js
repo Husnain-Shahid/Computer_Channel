@@ -1,4 +1,5 @@
 const express = require('express');
+const {webFilter,onlineMinimum,publicProduct} = require('../utils/availability');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
 const Offer = require('../models/Offer');
@@ -38,7 +39,7 @@ router.get('/products', optionalAuth, async (req, res, next) => {
       limit = '24'
     } = req.query;
 
-    const filter = {};
+    const filter = { ...webFilter };
     const isAdmin = req.user && req.user.role === 'admin';
     if (!(isAdmin && includeInactive === 'true')) {
       filter.isActive = { $ne: false };
@@ -65,7 +66,7 @@ router.get('/products', optionalAuth, async (req, res, next) => {
       if (Object.keys(filter.price).length === 0) delete filter.price;
     }
     if (inStock === 'true') {
-      filter.stock = { $gt: 0 };
+      Object.assign(filter,onlineMinimum(1));
     }
 
     const sortMap = {
@@ -80,7 +81,7 @@ router.get('/products', optionalAuth, async (req, res, next) => {
     const skip = (pageNum - 1) * limitNum;
 
     const [products, total] = await Promise.all([
-      Product.find(filter).sort(sortQuery).skip(skip).limit(limitNum).lean(),
+      Product.find(filter).sort(sortQuery).skip(skip).limit(limitNum).web(),
       Product.countDocuments(filter)
     ]);
 
@@ -155,7 +156,7 @@ router.get('/products/:id', optionalAuth, async (req, res, next) => {
     if (!isAdmin) {
       filter.isActive = { $ne: false };
     }
-    const product = await Product.findOne(filter).lean();
+    const product = await Product.findOne(filter).web();
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -206,7 +207,7 @@ router.get('/offers/active', async (_req, res, next) => {
       startDate: { $lte: now },
       endDate: { $gte: now }
     })
-      .populate('applicableProducts', 'name price discount brand category images stock')
+      .populate({path:'applicableProducts',match:webFilter,select:'name price discount brand category images stock floor channel',transform:publicProduct})
       .sort({ startDate: -1 })
       .lean();
     const payload = setSaleCache('offers:active', { offers });
@@ -221,7 +222,7 @@ router.get('/offers/:slug', async (req, res, next) => {
   try {
     const slug = String(req.params.slug || '').toLowerCase().trim();
     const offer = await Offer.findOne({ slug })
-      .populate('applicableProducts', 'name price discount brand category images stock specs')
+      .populate({path:'applicableProducts',match:webFilter,select:'name price discount brand category images stock specs floor channel',transform:publicProduct})
       .lean();
     if (!offer) {
       return res.status(404).json({ error: 'Offer not found' });

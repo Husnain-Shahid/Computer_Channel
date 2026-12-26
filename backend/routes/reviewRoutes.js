@@ -53,7 +53,7 @@ router.post(
   async (req, res, next) => {
     try {
       const { productId, rating, comment } = req.body;
-      const product = await Product.findOne({ _id: productId, isActive: { $ne: false } });
+      const product = await Product.findOne({ _id: productId, isActive: { $ne: false } }).web();
       if (!product) {
         return res.status(404).json({ error: 'Product not found' });
       }

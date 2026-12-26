@@ -43,7 +43,7 @@ async function buildCartResponse(cartDoc) {
     Product.find({
       _id: { $in: productIds },
       isActive: { $ne: false }
-    }).lean(),
+    }).web(),
     getActiveOfferDiscountMap(productIds),
     getSaleMap(productIds)
   ]);
@@ -104,7 +104,7 @@ router.post('/', validate(addToCartSchema), async (req, res, next) => {
   try {
     const { productId, quantity } = req.body;
     const [product, existingCart] = await Promise.all([
-      Product.findOne({ _id: productId, isActive: { $ne: false } }),
+      Product.findOne({ _id: productId, isActive: { $ne: false } }).web(),
       Cart.findOne({ user: req.user._id })
     ]);
     if (!product) {
@@ -146,7 +146,7 @@ async function handleUpdateCartItem(req, res, next) {
     const { quantity } = req.body;
     const [cart, product] = await Promise.all([
       Cart.findOne({ user: req.user._id }),
-      quantity === 0 ? Promise.resolve(null) : Product.findOne({ _id: productId, isActive: { $ne: false } })
+      quantity === 0 ? Promise.resolve(null) : Product.findOne({ _id: productId, isActive: { $ne: false } }).web()
     ]);
     if (!cart) {
       return res.status(404).json({ error: 'Cart not found' });
