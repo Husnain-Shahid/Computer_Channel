@@ -23,6 +23,8 @@ const permissions = {
     'bulk',
     'configure',
     'adjust',
+    'order',
+    'supplierReturn',
     'purchase',
     'sale',
     'quote',
@@ -41,6 +43,8 @@ const permissions = {
     'bulk',
     'configure',
     'adjust',
+    'order',
+    'supplierReturn',
     'purchase',
     'sale',
     'quote',
@@ -243,7 +247,28 @@ async function products(session, c, e, role) {
       threshold: p.lowStockThreshold,
       warranty: b.warranty || 0,
     };
-    if (c.kind === 'bulk') {
+    if (c.kind === 'order') {
+      guard(line.price != null, 'Enter agreed unit cost', 400);
+      row.price = line.price;
+      row.total = line.price * qty;
+    } else if (c.kind === 'supplierReturn') {
+      guard(p.stock >= qty, 'Insufficient stock to return');
+      guard(!b.units || codes.length === qty, 'Specify serials');
+      Object.assign(row, take(p, qty, codes));
+      p.stock -= qty;
+      if (p.channel === 'allocated') p.floor = Math.min(p.floor, p.stock);
+      row.qty = -qty;
+      row.total = -line.price * qty;
+      if (!b.units && p.stock && b.cost != null) {
+        const remaining = b.cost * (p.stock + qty) + row.total;
+        guard(
+          remaining >= 0,
+          'Review the original batch cost before returning',
+        );
+        b.cost = Math.round(remaining / p.stock);
+        p.markModified('business');
+      }
+    } else if (c.kind === 'bulk') {
       guard(
         c.channel && c.floor != null && c.note,
         'Choose channel, quantity and reason',
@@ -334,7 +359,7 @@ async function products(session, c, e, role) {
       }
     }
     row.after = p.stock;
-    if (c.kind !== 'quote') await p.save({ session });
+    if (!['quote', 'order'].includes(c.kind)) await p.save({ session });
     e.lines.push(row);
   }
   e.total = sum(e.lines, (l) => l.total || 0);
@@ -464,6 +489,58 @@ async function execute(c, user) {
       channel: 'pos',
       total: 0,
     };
+    if (
+      kind === 'supplierReturn' ||
+      (kind === 'purchase' && source.startsWith('ORDER-'))
+    ) {
+      const receipt = kind === 'supplierReturn';
+      const original = await Entry.findOne({
+        ref: source,
+        kind: receipt ? 'purchase' : 'order',
+      }).session(session);
+      guard(
+        original && original.phone === phone,
+        'Check supplier phone and original reference',
+      );
+      if (receipt)
+        guard(
+          !original.due && note,
+          'Use a fully paid purchase and record the reason',
+        );
+      await Account.findOneAndUpdate(
+        { key: 'linked:' + source },
+        { $inc: { balance: 1 } },
+        { upsert: true, session },
+      );
+      const previous = await Entry.find({ source, kind })
+        .session(session)
+        .lean();
+      for (const line of c.lines) {
+        const row = original.lines.find((l) => l.id === line.id);
+        guard(
+          row && row.total === line.price * row.qty,
+          'Use original items and unit costs',
+        );
+        const history = previous
+          .flatMap((x) => x.lines)
+          .filter((l) => l.id === line.id);
+        guard(
+          sum(history, (l) => Math.abs(l.qty)) + line.qty <= row.qty,
+          'Quantity exceeds remaining units',
+        );
+        if (receipt && row.codes?.length) {
+          const used = new Set(
+            history.flatMap((l) => l.units?.map((u) => u.code) || []),
+          );
+          guard(
+            line.codes.every(
+              (code) => row.codes.includes(code) && !used.has(code),
+            ),
+            'Check original serials',
+          );
+        }
+      }
+    }
     if (kind === 'sale' && source.startsWith('QUOTE-')) {
       guard(
         await Entry.exists({ ref: source, kind: 'quote' }).session(session),
@@ -477,13 +554,20 @@ async function execute(c, user) {
       guard(claim.balance === 1, 'Quotation already converted');
     }
     if (
-      ['sale', 'quote', 'adjust', 'configure', 'bulk', 'purchase'].includes(
-        kind,
-      )
+      [
+        'sale',
+        'quote',
+        'adjust',
+        'configure',
+        'bulk',
+        'order',
+        'supplierReturn',
+        'purchase',
+      ].includes(kind)
     ) {
       if (['configure', 'adjust'].includes(kind))
         guard(c.lines.length === 1, 'Select one product', 400);
-      if (kind === 'purchase')
+      if (['purchase', 'supplierReturn', 'order'].includes(kind))
         guard(party && phone, 'Enter supplier name and phone', 400);
       await products(session, c, e, role);
     } else if (kind === 'return') await refund(session, c, e);
@@ -525,6 +609,7 @@ async function execute(c, user) {
     const financial = [
       'sale',
       'purchase',
+      'supplierReturn',
       'return',
       'expense',
       'receive',
@@ -556,6 +641,14 @@ async function execute(c, user) {
           kind === 'purchase' ? e.due : -paid,
         );
     }
+    if (kind === 'purchase' && c.tradeIn) {
+      guard(
+        note && e.paid === e.total,
+        'Document the used device and record its full payment',
+      );
+      e.details.tradeIn = true;
+    }
+    if (c.dueDate && e.due) e.details = { ...e.details, dueDate: c.dueDate };
     await register(session, e);
     const stored = await record(session, e);
     await require('./shopAlerts')(session, stored);

@@ -21,7 +21,9 @@ const labels: Record<string, string> = {
   bulk: 'Bulk channels',
   configure: 'Stock & pricing',
   adjust: 'Adjust stock',
+  order: 'Purchase order',
   purchase: 'Receive stock',
+  supplierReturn: 'Supplier return',
   balances: 'Khata',
   receive: 'Collect dues',
   pay: 'Pay supplier',
@@ -99,6 +101,8 @@ type Entry = {
     expected?: number;
     difference?: number;
     balance?: number;
+    dueDate?: string;
+    tradeIn?: boolean;
   };
 };
 type Result = {
@@ -212,6 +216,8 @@ function Receipt({ entry: e, close }: { entry: Entry; close: () => void }) {
         {e.details?.build && (
           <p>Custom build · Assembly {rs(e.details.assembly)}</p>
         )}
+        {e.details?.dueDate && <p>Payment due {e.details.dueDate}</p>}
+        {e.details?.tradeIn && <p>Used device intake</p>}
         <h3>Total {rs(e.total)}</h3>
         {e.payments?.map((p) => (
           <p key={p.method}>
@@ -471,8 +477,11 @@ function Operation({
   });
   const select = ['configure', 'adjust'].includes(view),
     stock =
-      view === 'bulk' || select || ['purchase', 'quote', 'sale'].includes(view),
+      view === 'bulk' ||
+      select ||
+      ['order', 'supplierReturn', 'purchase', 'quote', 'sale'].includes(view),
     financial = [
+      'supplierReturn',
       'purchase',
       'sale',
       'expense',
@@ -602,7 +611,9 @@ function Operation({
     const line = {
       item,
       qty: 1,
-      price: view === 'purchase' ? (item.cost ?? 0) : item.price,
+      price: ['purchase', 'supplierReturn', 'order'].includes(view)
+        ? (item.cost ?? 0)
+        : item.price,
       codes: scanned,
     };
     setCart(select ? [line] : [...cart, line]);
@@ -651,6 +662,8 @@ function Operation({
       })),
       discount: paisa(discount),
       amount: total,
+      tradeIn: val('tradeIn') === 'on',
+      dueDate: val('dueDate') || undefined,
       remove,
       damaged: val('damaged') === 'on',
       payments: methods
@@ -837,7 +850,7 @@ function Operation({
                 </div>
               )}
               {l.item.codes &&
-                !['bulk', 'configure', 'quote'].includes(view) && (
+                !['bulk', 'configure', 'order', 'quote'].includes(view) && (
                   <label>
                     Serial numbers, separated by spaces
                     <input
@@ -1057,6 +1070,8 @@ function Operation({
           {[
             'sale',
             'quote',
+            'order',
+            'supplierReturn',
             'purchase',
             'pay',
             'receive',
@@ -1065,7 +1080,9 @@ function Operation({
           ].includes(view) && (
             <div className="row">
               <label>
-                {['pay', 'purchase'].includes(view) ? 'Supplier' : 'Customer'}
+                {['pay', 'order', 'supplierReturn', 'purchase'].includes(view)
+                  ? 'Supplier'
+                  : 'Customer'}
                 <input
                   name="party"
                   placeholder={view === 'sale' ? 'Walk-in' : 'Name'}
@@ -1077,9 +1094,14 @@ function Operation({
               </label>
             </div>
           )}
-          {['sale', 'purchase', 'return', 'warranty', 'update'].includes(
-            view,
-          ) && (
+          {[
+            'sale',
+            'supplierReturn',
+            'purchase',
+            'return',
+            'warranty',
+            'update',
+          ].includes(view) && (
             <label>
               {view === 'return'
                 ? 'Original POS invoice · enter full reference'
@@ -1149,6 +1171,24 @@ function Operation({
                   </label>
                 ))}
             </>
+          )}
+          {view === 'purchase' && (
+            <label>
+              <input name="tradeIn" type="checkbox" /> Used device intake ·
+              record condition and related sale in notes
+            </label>
+          )}
+          {view === 'supplierReturn' && (
+            <p>
+              Use the PURCHASE reference, matching supplier phone and original
+              unit costs. Record the reimbursement received.
+            </p>
+          )}
+          {['purchase', 'sale'].includes(view) && total > paid && (
+            <label>
+              Due date
+              <input name="dueDate" type="date" />
+            </label>
           )}
           {view === 'staff' && (
             <>
@@ -1225,7 +1265,9 @@ function Operation({
               />
             </label>
           )}
-          {(financial || view === 'quote') && <h2>{rs(total)}</h2>}
+          {(financial || view === 'order' || view === 'quote') && (
+            <h2>{rs(total)}</h2>
+          )}
           {financial && (
             <>
               <small>PAYMENT BREAKDOWN · PKR</small>
@@ -1312,6 +1354,80 @@ function Operation({
     </div>
   );
 }
+type StatementData = {
+  account: string;
+  balance: number;
+  overdue: number;
+  rows: {
+    ref: string;
+    party: string;
+    at: string;
+    kind: string;
+    total: number;
+    paid: number;
+    balance: number;
+    open: number;
+    dueDate?: string;
+  }[];
+};
+function Statement({
+  data,
+  close,
+}: {
+  data: StatementData;
+  close: () => void;
+}) {
+  return (
+    <div className="panel scroll">
+      <div className="row spread">
+        <h2>
+          {data.rows.at(-1)?.party} · {data.account}
+        </h2>
+        <button onClick={close}>Back to Khata</button>
+        <button onClick={() => window.print()}>Print / PDF</button>
+      </div>
+      <p>
+        Outstanding {rs(data.balance)} · Overdue {rs(data.overdue)}
+      </p>
+      <small>
+        Collections apply to the oldest outstanding bill first. Paid includes
+        payments at checkout.
+      </small>
+      <table>
+        <thead>
+          <tr>
+            {[
+              'Date',
+              'Reference',
+              'Kind',
+              'Invoice',
+              'Paid',
+              'Running balance',
+              'Due date',
+              'Still open',
+            ].map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr key={r.ref}>
+              <td>{stamp(r.at)}</td>
+              <td>{r.ref}</td>
+              <td>{r.kind}</td>
+              <td>{['pay', 'receive'].includes(r.kind) ? '—' : rs(r.total)}</td>
+              <td>{rs(r.paid)}</td>
+              <td>{rs(r.balance)}</td>
+              <td>{r.dueDate || '—'}</td>
+              <td>{rs(r.open)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 function Reports({
   balances,
   rev,
@@ -1357,6 +1473,9 @@ function Reports({
       ctrl.abort();
     };
   }, [page, filters, balances, rev]);
+  const [statement, setStatement] = useState<StatementData>();
+  if (statement)
+    return <Statement data={statement} close={() => setStatement(undefined)} />;
   const t = data?.totals;
   const rows = data?.items || [];
   async function excel() {
@@ -1656,7 +1775,20 @@ function Reports({
             {balances
               ? accounts.map((a) => (
                   <tr key={a.key}>
-                    <td>{a.key}</td>
+                    <td>
+                      <button
+                        onClick={() =>
+                          apiClient
+                            .get(base + '/statement', {
+                              params: { account: a.key },
+                            })
+                            .then((r) => setStatement(r.data))
+                            .catch(() => fail('Statement unavailable'))
+                        }
+                      >
+                        {a.key}
+                      </button>
+                    </td>
                     <td>{a.party}</td>
                     <td>{rs(a.balance)}</td>
                   </tr>

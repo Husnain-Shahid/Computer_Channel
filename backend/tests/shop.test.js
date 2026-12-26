@@ -350,3 +350,49 @@ test('encrypted shop snapshot restores products, journal, and indexes to a fresh
     ),
   );
 });
+
+test('PO does not change stock, caps partial receipts, and limits supplier reimbursement', async () => {
+  const p = await product('pos', 0);
+  const line = { id: p.id, qty: 3, price: 2500 };
+  const supplier = { phone: '03001239876', party: 'Parts supplier' };
+  const po = await ok({ kind: 'order', lines: [line], ...supplier });
+  assert.equal((await Product.findById(p.id)).stock, 0);
+  const receipt = {
+    kind: 'purchase',
+    source: po.ref,
+    lines: [{ ...line, qty: 2 }],
+    payments: [{ method: 'Bank', amount: 5000 }],
+    ...supplier,
+  };
+  const received = await ok(receipt);
+  assert.equal((await call(receipt)).status, 409);
+  const refund = {
+    ...receipt,
+    kind: 'supplierReturn',
+    note: 'Defective batch',
+    source: received.ref,
+  };
+  assert.equal((await ok(refund)).total, -5000);
+  assert.equal((await call(refund)).status, 409);
+  assert.equal((await Product.findById(p.id)).stock, 0);
+});
+
+test('statement credits oldest open sale first and computes overdue dues in paisa', async () => {
+  const p = await product('shared');
+  const customer = { party: 'Statement customer', phone: '03004321000' };
+  await ok({ ...sale(p), ...customer, payments: [], dueDate: '2000-01-01' });
+  await ok({ ...sale(p), ...customer, payments: [], dueDate: '2099-01-01' });
+  await ok({
+    ...customer,
+    kind: 'receive',
+    amount: 3000,
+    payments: [{ method: 'Bank', amount: 3000 }],
+  });
+  const result = await request(app)
+    .get(base + '/statement')
+    .query({ account: 'customer:' + customer.phone })
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.overdue, 7000);
+  assert.equal(result.body.balance, 17000);
+});

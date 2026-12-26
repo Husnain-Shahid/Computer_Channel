@@ -29,6 +29,8 @@ const input = z
       .default(''),
     note: z.string().trim().max(800).default(''),
     source: str,
+    tradeIn: z.boolean().optional(),
+    dueDate: z.iso.date().optional(),
     amount: amount.optional(),
     role: z
       .enum([
@@ -226,6 +228,69 @@ router.get('/balances', validate(query, 'query'), async (req, res) => {
     total: await Account.countDocuments(filter),
   });
 });
+router.get(
+  '/statement',
+  validate(
+    z.object({
+      account: z.string().regex(/^(customer|supplier):\+?\d{7,15}$/),
+    }),
+    'query',
+  ),
+  async (req, res) => {
+    guard(
+      permissions[req.shop].includes('reports'),
+      'Finance access required',
+      403,
+    );
+    const { account } = req.validatedQuery;
+    const [type, phone] = account.split(':');
+    const [invoice, payment] =
+      type === 'customer' ? ['sale', 'receive'] : ['purchase', 'pay'];
+    const rows = [];
+    let balance = 0,
+      first = 0;
+    const items = Entry.find({
+      channel: 'pos',
+      phone,
+      kind: { $in: [invoice, payment] },
+    })
+      .sort({ at: 1, _id: 1 })
+      .select('ref at party kind paid total due details.dueDate')
+      .lean()
+      .cursor();
+    for await (const entry of items) {
+      const charge = entry.kind === invoice ? entry.due : 0;
+      const credit = entry.kind === payment ? entry.paid : 0;
+      balance += charge - credit;
+      let remaining = credit;
+      while (remaining > 0 && first < rows.length) {
+        const line = rows[first];
+        const used = Math.min(line.open, remaining);
+        remaining -= used;
+        line.open -= used;
+        if (!line.open) first++;
+      }
+      rows.push({
+        ref: entry.ref,
+        party: entry.party,
+        at: entry.at,
+        kind: entry.kind,
+        total: entry.total,
+        paid: entry.paid,
+        charge,
+        credit,
+        balance,
+        open: charge,
+        dueDate: entry.details?.dueDate,
+      });
+    }
+    const today = new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+    const overdue = rows
+      .filter((r) => r.dueDate && r.dueDate < today)
+      .reduce((sum, r) => sum + r.open, 0);
+    res.json({ account, balance, overdue, rows });
+  },
+);
 router.get('/staff', validate(query, 'query'), async (req, res) => {
   guard(req.shop === 'owner', 'Owner only', 403);
   const q = req.validatedQuery.q;
@@ -364,7 +429,10 @@ router.get('/entries', validate(query, 'query'), async (req, res) => {
                 1,
               ),
               expenses: when({ $eq: ['$kind', 'expense'] }, '$total'),
-              purchases: when({ $eq: ['$kind', 'purchase'] }, '$total'),
+              purchases: when(
+                { $in: ['$kind', ['purchase', 'supplierReturn']] },
+                '$total',
+              ),
               cash: { $sum: '$cash' },
               units: when(sales, {
                 $cond: [
