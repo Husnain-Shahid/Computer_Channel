@@ -1,0 +1,266 @@
+.shop {
+  --edge: #dae3ed;
+  color: #162c43;
+  background: #f5f8fc;
+  padding: clamp(12px, 2vw, 30px);
+  min-height: 90vh;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.shop :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 5px 0 12px;
+}
+.shop h1 {
+  font-size: 28px;
+}
+.shop h2 {
+  font-size: 24px;
+}
+.shop h3 {
+  font-size: 18px;
+}
+.shop small {
+  font-size: 11px;
+  color: #53667d;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+}
+.shop nav,
+.shop .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.shop .spread {
+  justify-content: space-between;
+}
+.shop nav {
+  margin: 18px 0 24px;
+}
+.shop button,
+.shop a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #274467;
+  cursor: pointer;
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 9px;
+  padding: 9px 13px;
+  font-size: 13px;
+}
+.shop button:hover,
+.shop a:hover {
+  border-color: #1362cf;
+  color: #134eaf;
+}
+.shop .primary,
+.shop .primary:hover {
+  background: #194fc1;
+  color: white;
+  border-color: #194fc1;
+}
+.shop button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.shop .submit {
+  width: 100%;
+  padding: 14px;
+  margin-top: 14px;
+}
+.shop .badge {
+  border-radius: 20px;
+  background: #e1eeff;
+  padding: 7px 13px;
+  color: #154e84;
+  font-weight: 600;
+}
+.shop .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 38%);
+  gap: 20px;
+  align-items: start;
+}
+.shop :is(.panel, .search, .tile) {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+  margin-bottom: 12px;
+  box-shadow: 0 3px 9px #153c6605;
+}
+.shop .search {
+  margin-top: 0;
+  padding: 8px 14px;
+}
+.shop .search input {
+  flex: 1;
+  border: 0;
+  background: white;
+}
+.shop .tiles,
+.shop .money {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.shop .money {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shop .tile {
+  display: flex;
+  align-items: start;
+  justify-content: start;
+  text-align: left;
+  flex-direction: column;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.shop .tile b {
+  font-size: 16px;
+}
+.shop .tile span {
+  color: #486483;
+  font-weight: 500;
+}
+.shop label {
+  display: block;
+  color: #425874;
+  font-weight: 600;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.shop .row label {
+  flex: 1;
+  min-width: 100px;
+  margin: 0;
+}
+.shop fieldset {
+  min-width: 0;
+}
+.shop form {
+  max-width: 700px;
+}
+.shop input:not([type='checkbox']),
+.shop select,
+.shop textarea {
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  width: 100%;
+  background: #f9fbfe;
+  font-size: 14px;
+  color: #142c4b;
+  margin-top: 4px;
+}
+.shop p {
+  margin: 10px 0;
+}
+.shop .problem {
+  background: #fff0ee;
+  border: 1px solid #f7c5c1;
+  padding: 14px;
+  color: #942d26;
+  border-radius: 10px;
+}
+.shop .receiptLine {
+  border-bottom: 1px dashed #ced7df;
+  padding: 8px 0;
+}
+.shop .veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #0b1b34aa;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.shop .slip {
+  width: min(470px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.shop .narrow {
+  width: min(80mm, 100%);
+  font-size: 12px;
+}
+.shop .scroll {
+  overflow: auto;
+}
+.shop table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: left;
+}
+.shop th,
+.shop td {
+  padding: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.shop th {
+  color: #48617e;
+  font-size: 12px;
+}
+@media (max-width: 1050px) {
+  .shop .split {
+    display: block;
+  }
+  .shop .split > section .tiles {
+    max-height: 38vh;
+    overflow: auto;
+  }
+}
+@media print {
+  body:has(.shop) :is(aside, header, .noPrint, .shop button, .shop a) {
+    display: none !important;
+  }
+  .shop,
+  .shop .panel {
+    background: white;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+  .shop .scroll {
+    overflow: visible;
+  }
+  .shop table {
+    white-space: normal;
+    font-size: 10px;
+  }
+  .shop td,
+  .shop th {
+    padding: 4px;
+  }
+  .shop:has(.veil) > :not(.veil) {
+    display: none;
+  }
+  .shop .veil {
+    position: static;
+    padding: 0;
+    display: block;
+    background: white;
+  }
+  .shop .slip {
+    overflow: visible;
+    max-height: none;
+    width: 100%;
+  }
+  .shop .narrow {
+    width: 72mm;
+  }
+}

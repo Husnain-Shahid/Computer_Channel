@@ -51,7 +51,7 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   async (response) => {
     const { method, url } = response.config;
-    if (memoryAccessToken && /^\/admin\/(products|inventory|categories|offers|sales|daily-updates|reviews|orders|updates)(\/|$|\?)/.test(url || '') &&
+    if (memoryAccessToken && /^\/admin\/(shop|products|inventory|categories|offers|sales|daily-updates|reviews|orders|updates)(\/|$|\?)/.test(url || '') &&
         ['post', 'put', 'patch', 'delete'].includes(method || '')) {
       invalidateCache();
       try {

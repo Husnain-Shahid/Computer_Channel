@@ -12,7 +12,8 @@ export async function POST(request: Request) {
       redirect: 'error',
       cache: 'no-store',
     });
-    if (!res.ok || (await res.json()).user?.role !== 'admin') {
+    const user = res.ok ? (await res.json()).user : null;
+    if (user?.role !== 'admin' && !['manager','inventory','cashier'].includes(user?.shopRole)) {
       return new Response(null, { status: 403 });
     }
     revalidateTag('storefront', { expire: 0 });

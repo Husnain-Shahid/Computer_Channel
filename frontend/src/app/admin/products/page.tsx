@@ -41,6 +41,7 @@ export default function AdminProductsPage() {
   const [stock, setStock] = useState('10');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const [description, setDescription] = useState('');
+  const [channel,setChannel]=useState('pos');
   const [isActive, setIsActive] = useState(true);
   const [images, setImages] = useState<ProductImage[]>([]);
   const [structuredSpecs, setStructuredSpecs] = useState<Record<string, string>>({});
@@ -80,6 +81,7 @@ export default function AdminProductsPage() {
     setCategory('');
     setPrice('');
     setDiscount('0');
+    setChannel('pos');
     setStock('10');
     setLowStockThreshold('5');
     setDescription('');
@@ -230,7 +232,7 @@ export default function AdminProductsPage() {
         await apiClient.put(`/admin/products/${editingId}`, payload);
         setMsg('Product updated successfully.');
       } else {
-        await apiClient.post('/admin/products', payload);
+        await apiClient.post('/admin/products', {...payload,channel});
         setMsg('Product created successfully.');
       }
       resetForm();
@@ -374,11 +376,12 @@ export default function AdminProductsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Stock Qty</label>
+              <label className="block text-xs font-semibold text-slate-600">Stock Qty {editingId && '(use inventory to adjust)'}</label>
               <input
                 type="number"
                 required
                 min={0}
+                readOnly={!!editingId}
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-[#EFF4FF] px-3 py-2 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
@@ -555,8 +558,12 @@ export default function AdminProductsPage() {
                 onChange={(e) => setIsActive(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              Visible on public storefront
+              Active on selected channels
             </label>
+            {editingId ? <a href="/admin/pos?view=configure" className="text-blue-700">Manage channels and costs</a> :
+            <label>Sales channel <select className="rounded border p-2" value={channel} onChange={e=>setChannel(e.target.value)}>
+            <option value="pos">POS only</option><option value="online">Online only</option><option value="shared">Both · shared stock</option>
+            </select></label>}
 
             <button
               type="submit"

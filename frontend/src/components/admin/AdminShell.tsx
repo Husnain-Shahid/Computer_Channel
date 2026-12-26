@@ -28,11 +28,13 @@ import { useAuth } from '@/context/AuthContext';
 
 const NAV_ITEMS = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/pos', label: 'Point of Sale', icon: ShoppingBag },
+  { href: '/admin/reports', label: 'Business Reports', icon: BarChart3 },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/categories', label: 'Categories', icon: FolderTree },
   { href: '/admin/inventory', label: 'Inventory', icon: Boxes },
   { href: '/admin/orders', label: 'Orders & Invoices', icon: ShoppingBag },
-  { href: '/admin/sales', label: 'Sales', icon: Flame },
+  { href: '/admin/sales', label: 'Promotions', icon: Flame },
   { href: '/admin/sales/analytics', label: 'Sales & Charts', icon: BarChart3 },
   { href: '/admin/offers', label: 'Offers', icon: Tag },
   { href: '/admin/updates', label: 'Daily Updates', icon: Megaphone },
