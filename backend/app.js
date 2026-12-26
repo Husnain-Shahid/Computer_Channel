@@ -73,6 +73,7 @@ function createApp() {
   app.use('/api/invoices', invoiceRoutes);
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/wishlist', wishlistRoutes);
+  app.use('/api/admin/shop', require('./routes/shopRoutes'));
   app.use('/api/admin', adminRoutes);
   app.use('/api/admin/sales', adminSaleRoutes);
   app.use('/api/admin/offers', adminOfferRoutes);

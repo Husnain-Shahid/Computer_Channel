@@ -56,6 +56,7 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password is required'],
       select: false
     },
+    shopRole:{type:String,enum:['manager','cashier','technician','accountant','inventory']},
     role: {
       type: String,
       enum: {

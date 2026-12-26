@@ -1,0 +1,324 @@
+const router = require('express').Router();
+const { z } = require('zod');
+const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { permissions, roleOf, execute, readable } = require('../services/shop');
+const { Entry, Account, Shift, guard, money } = require('../services/books');
+const { balances } = require('../utils/availability');
+const Product = require('../models/Product');
+const Order = require('../models/Order');
+const { escapeRegex, objectIdString } = require('../utils/validationSchemas');
+const str = z.string().trim().max(150).default('');
+const amount = z.number().int().min(0).max(1e10);
+const codes = z
+  .array(z.string().trim().min(1).max(80).toUpperCase())
+  .max(500)
+  .default([]);
+const input = z
+  .object({
+    kind: z.enum(permissions.owner),
+    key: z.string().uuid(),
+    party: str,
+    phone: z
+      .string()
+      .trim()
+      .regex(/^(?:\+?\d{7,15})?$/)
+      .default(''),
+    note: z.string().trim().max(800).default(''),
+    source: str,
+    amount: amount.optional(),
+    role: z
+      .enum([
+        'none',
+        'cashier',
+        'manager',
+        'accountant',
+        'technician',
+        'inventory',
+      ])
+      .optional(),
+    userId: objectIdString.optional(),
+    status: str,
+    lines: z
+      .array(
+        z
+          .object({
+            id: objectIdString,
+            qty: z.number().int().min(1).max(1000),
+            price: amount.optional(),
+            codes,
+          })
+          .strict(),
+      )
+      .max(100)
+      .default([]),
+    payments: z
+      .array(
+        z.object({
+          method: z.enum(['Cash', 'Bank', 'Card', 'Easypaisa', 'JazzCash']),
+          amount: amount.positive(),
+        }),
+      )
+      .max(5)
+      .default([]),
+    discount: z.number().int().min(0).max(9500).default(0),
+    channel: z.enum(['pos', 'online', 'shared', 'allocated']).optional(),
+    floor: z.number().int().min(0).optional(),
+    sku: str.transform((x) => x.toUpperCase()),
+    serialized: z.boolean().default(false),
+    codes,
+    version: str,
+    warranty: z.number().int().min(0).max(3650).default(0),
+    cost: amount.nullish(),
+    posPrice: amount.nullish(),
+    minPrice: amount.nullish(),
+    remove: z.boolean().optional(),
+    damaged: z.boolean().optional(),
+  })
+  .strict();
+router.use(authenticate, (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  req.shop = roleOf(req.user);
+  if (!permissions[req.shop])
+    return res.status(403).json({ error: 'Shop access required' });
+  next();
+});
+router.get('/me', async (req, res) => {
+  const shift = await Shift.findOne({ actor: req.user.email }).lean();
+  res.json({
+    role: req.shop,
+    actions: permissions[req.shop],
+    shift,
+    email: req.user.email,
+  });
+});
+router.post('/entries', validate(input), async (req, res) =>
+  res.json(await execute(req.body, req.user)),
+);
+const query = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  q: str,
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  kind: str,
+  channel: str,
+  method: str,
+  actor: str,
+  category: str,
+});
+router.get('/stock', validate(query, 'query'), async (req, res) => {
+  const { page, q } = req.validatedQuery;
+  const manage = permissions[req.shop].includes('configure');
+  const stock = manage || req.shop === 'inventory';
+  guard(stock || req.shop === 'cashier', 'Inventory access required', 403);
+  const filter = stock
+    ? {}
+    : { channel: { $in: ['shared', 'allocated', 'pos'] }, isActive: true };
+  const regex = new RegExp(escapeRegex(q), 'i');
+  if (q)
+    filter.$or = [
+      'name',
+      'brand',
+      'category',
+      'business.sku',
+      'business.units.code',
+    ].map((k) => ({ [k]: regex }));
+  const [list, total] = await Promise.all([
+    Product.find(filter)
+      .select('+business')
+      .sort({ name: 1, _id: 1 })
+      .skip((page - 1) * 24)
+      .limit(24)
+      .lean(),
+    Product.countDocuments(filter),
+  ]);
+  const pending = stock
+    ? await Order.aggregate([
+        {
+          $match: {
+            status: { $in: ['Pending', 'Confirmed', 'Processing'] },
+            'items.product': { $in: list.map((p) => p._id) },
+          },
+        },
+        { $unwind: '$items' },
+        {
+          $group: { _id: '$items.product', count: { $sum: '$items.quantity' } },
+        },
+      ])
+    : [];
+  res.json({
+    total,
+    items: list.map((p) => {
+      const b = p.business || {};
+      const reserved =
+        pending.find((r) => String(r._id) === String(p._id))?.count || 0;
+      return {
+        id: p._id,
+        name: p.name,
+        category: p.category,
+        sku: b.sku,
+        price: b.posPrice ?? money(p.price),
+        pos: balances(p).pos,
+        codes: b.units?.map((u) => u.code),
+        warranty: b.warranty,
+        ...(stock
+          ? {
+              channel: p.channel || 'online',
+              active: p.isActive,
+              stock: p.stock,
+              reserved,
+              damaged: b.damaged || 0,
+              floor: p.floor || 0,
+              online: balances(p).online,
+              version: p.updatedAt,
+              webPrice: money(p.price),
+              low: p.stock <= p.lowStockThreshold,
+            }
+          : {}),
+        ...(manage
+          ? {
+              cost: b.cost,
+              minPrice: b.minPrice,
+              posPrice: b.posPrice,
+              value: b.units
+                ? b.units.some((u) => u.cost == null)
+                  ? null
+                  : b.units.reduce((a, u) => a + u.cost, 0)
+                : b.cost == null
+                  ? null
+                  : b.cost * p.stock,
+            }
+          : {}),
+      };
+    }),
+  });
+});
+router.get('/balances', validate(query, 'query'), async (req, res) => {
+  guard(
+    permissions[req.shop].includes('reports'),
+    'Finance access required',
+    403,
+  );
+  const { q, page } = req.validatedQuery;
+  const regex = new RegExp(escapeRegex(q), 'i');
+  const filter = {
+    key: /^(customer|supplier):/,
+    $or: [{ key: regex }, { party: regex }],
+  };
+  res.json({
+    items: await Account.find(filter)
+      .sort({ balance: -1, _id: 1 })
+      .skip((page - 1) * 50)
+      .limit(50),
+    total: await Account.countDocuments(filter),
+  });
+});
+router.get('/entries', validate(query, 'query'), async (req, res) => {
+  const { from, to, kind, channel, method, actor, category, q, page } =
+    req.validatedQuery;
+  const full = permissions[req.shop].includes('reports');
+  const match = {};
+  if (from || to) {
+    match.at = {};
+    if (from) match.at.$gte = new Date(from + 'T00:00:00+05:00');
+    if (to)
+      match.at.$lt = new Date(Date.parse(to + 'T00:00:00+05:00') + 86400000);
+  }
+  if (kind) match.kind = kind;
+  if (channel) match.channel = channel;
+  if (actor) match.actor = actor;
+  if (method) match['payments.method'] = method;
+  if (category) match['lines.category'] = category;
+  if (!full) {
+    match.actor = req.user.email;
+    match.kind = {
+      $in: permissions[req.shop].filter((k) => !kind || k === kind),
+    };
+    if (req.shop === 'technician') delete match.actor;
+  }
+  if (q) {
+    const regex = new RegExp(escapeRegex(q), 'i');
+    match.$or = [
+      'ref',
+      'phone',
+      'party',
+      'note',
+      'source',
+      'lines.name',
+      'lines.units.code',
+      'lines.codes',
+    ].map((k) => ({ [k]: regex }));
+  }
+  const sales = { $in: ['$kind', ['sale', 'return']] };
+  const when = (condition, value) => ({
+    $sum: { $cond: [condition, value, 0] },
+  });
+  const [result] = await Entry.aggregate([
+    { $match: match },
+    { $sort: { at: -1, _id: -1 } },
+    {
+      $facet: {
+        items: [{ $skip: (page - 1) * 50 }, { $limit: 50 }],
+        totals: [
+          {
+            $group: {
+              _id: null,
+              count: { $sum: 1 },
+              revenue: when(sales, '$total'),
+              cost: when(sales, '$cost'),
+              unknown: when(
+                {
+                  $and: [sales, { $eq: [{ $ifNull: ['$cost', null] }, null] }],
+                },
+                1,
+              ),
+              expenses: when({ $eq: ['$kind', 'expense'] }, '$total'),
+              purchases: when({ $eq: ['$kind', 'purchase'] }, '$total'),
+              cash: { $sum: '$cash' },
+              units: when(sales, { $sum: '$lines.qty' }),
+            },
+          },
+        ],
+        products: [
+          { $match: { kind: { $in: ['sale', 'return'] } } },
+          { $unwind: '$lines' },
+          ...(category ? [{ $match: { 'lines.category': category } }] : []),
+          {
+            $group: {
+              _id: '$lines.id',
+              name: { $first: '$lines.name' },
+              qty: { $sum: '$lines.qty' },
+              revenue: { $sum: '$lines.total' },
+            },
+          },
+          { $sort: { qty: -1 } },
+          { $limit: 20 },
+        ],
+        days: [
+          { $match: { kind: { $in: ['sale', 'return'] } } },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  date: '$at',
+                  format: '%Y-%m-%d',
+                  timezone: 'Asia/Karachi',
+                },
+              },
+              sales: { $sum: '$total' },
+            },
+          },
+          { $sort: { _id: -1 } },
+          { $limit: 31 },
+        ],
+      },
+    },
+  ]);
+  const totals = result.totals[0] || { count: 0 };
+  res.json({
+    items: result.items.map((e) => readable(e, req.shop)),
+    total: totals.count,
+    ...(full ? { totals, days: result.days, products: result.products } : {}),
+  });
+});
+module.exports = router;

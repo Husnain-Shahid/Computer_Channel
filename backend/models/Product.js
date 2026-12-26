@@ -33,6 +33,7 @@ productSchema.query.web = function () {
   const {webFilter,publicProduct} = require('../utils/availability');
   return this.where(webFilter).lean().transform(r=>Array.isArray(r)?r.map(publicProduct):publicProduct(r));
 };
+productSchema.index({'business.sku':1},{unique:true,partialFilterExpression:{'business.sku':{$gt:''}}});
 productSchema.index({ name: 'text', brand: 'text', category: 'text', description: 'text' });
 
 // Stable pagination even when many products share a price or creation timestamp.
