@@ -20,6 +20,7 @@ const { clearSaleCache } = require('../utils/saleService');
 const permissions = {
   owner: [
     'staff',
+    'bulk',
     'configure',
     'adjust',
     'purchase',
@@ -37,6 +38,7 @@ const permissions = {
     'update',
   ],
   manager: [
+    'bulk',
     'configure',
     'adjust',
     'purchase',
@@ -61,6 +63,19 @@ const permissions = {
 const roleOf = (user) => (user.role === 'admin' ? 'owner' : user.shopRole);
 function readable(e, role) {
   if (permissions[role].includes('reports')) return e;
+  if (e.kind === 'adjust')
+    return {
+      ref: e.ref,
+      at: e.at,
+      kind: e.kind,
+      note: e.note,
+      lines: e.lines.map(({ name, qty, before, after }) => ({
+        name,
+        qty,
+        before,
+        after,
+      })),
+    };
   const {
     ref,
     at,
@@ -211,7 +226,27 @@ async function products(session, c, e, role) {
       before: p.stock,
       warranty: b.warranty || 0,
     };
-    if (c.kind === 'configure') {
+    if (c.kind === 'bulk') {
+      guard(
+        c.channel && c.floor != null && c.note,
+        'Choose channel, quantity and reason',
+        400,
+      );
+      guard(
+        line.version === p.updatedAt.toISOString(),
+        'Refresh changed stock before applying',
+      );
+      guard(
+        c.channel !== 'allocated' || c.floor <= p.stock,
+        'Insufficient stock to allocate ' + p.name,
+      );
+      row.previousChannel = p.channel;
+      row.previousFloor = p.floor;
+      p.channel = c.channel;
+      p.floor = ['shared', 'allocated'].includes(c.channel) ? c.floor : 0;
+      row.channel = p.channel;
+      row.floor = p.floor;
+    } else if (c.kind === 'configure') {
       await configure(session, p, c, e);
     } else if (c.kind === 'purchase' || c.kind === 'adjust') {
       guard(c.kind !== 'adjust' || c.note, 'Enter adjustment reason', 400);
@@ -286,6 +321,12 @@ async function products(session, c, e, role) {
     ? null
     : sum(e.lines, (l) => l.cost);
   e.details = { ...e.details, discount: c.discount };
+  if (c.build && ['sale', 'quote'].includes(c.kind)) {
+    guard(c.note, 'Enter a name for the assembled PC', 400);
+    e.details.build = c.note;
+    e.details.assembly = c.assembly;
+    e.total += c.assembly;
+  }
 }
 async function refund(session, c, e) {
   const sale = await Entry.findOne({ ref: c.source, kind: 'sale' }).session(
@@ -294,18 +335,37 @@ async function refund(session, c, e) {
   guard(sale && sale.channel === 'pos', 'Select a POS invoice');
   guard(c.note, 'Provide return reason', 400);
   // Writing the source-specific claim serializes concurrent return attempts.
-  const claim = await Account.findOneAndUpdate(
+  await Account.findOneAndUpdate(
     { key: 'return:' + sale.ref },
     { $inc: { balance: 1 } },
     { upsert: true, session, returnDocument: 'after' },
   );
-  guard(claim.balance === 1, 'Already returned');
+  const prior = await Entry.find({ kind: 'return', source: sale.ref })
+    .session(session)
+    .lean();
+  const returned = new Set(prior.flatMap((r) => r.lines.map((l) => l.id)));
+  guard(
+    !sale.details?.build || !c.returnIds.length,
+    'Return the entire assembled PC',
+  );
+  const selected = sale.lines.filter(
+    (l) =>
+      !returned.has(l.id) &&
+      (!c.returnIds.length || c.returnIds.includes(l.id)),
+  );
+  guard(
+    selected.length &&
+      (!c.returnIds.length || selected.length === c.returnIds.length),
+    'Unknown or already refunded item',
+  );
   guard(!sale.due, 'Settle credit returns with an owner before refunding');
   e.party = sale.party;
   e.phone = sale.phone;
-  e.total = -sale.total;
-  e.cost = sale.cost == null ? null : -sale.cost;
-  for (const l of sale.lines) {
+  e.total = -(sum(selected, (l) => l.total) + (sale.details?.assembly || 0));
+  e.cost = selected.some((l) => l.cost == null)
+    ? null
+    : -sum(selected, (l) => l.cost);
+  for (const l of selected) {
     const p = await Product.findById(l.id).select('+business').session(session);
     guard(p, 'Missing product');
     const before = p.stock;
@@ -339,7 +399,7 @@ async function refund(session, c, e) {
       cost: l.cost == null ? null : -l.cost,
     });
   }
-  e.details = { damaged: c.damaged };
+  e.details = { damaged: c.damaged, build: sale.details?.build };
 }
 
 async function execute(c, user) {
@@ -378,7 +438,23 @@ async function execute(c, user) {
       channel: 'pos',
       total: 0,
     };
-    if (['sale', 'quote', 'adjust', 'configure', 'purchase'].includes(kind)) {
+    if (kind === 'sale' && source.startsWith('QUOTE-')) {
+      guard(
+        await Entry.exists({ ref: source, kind: 'quote' }).session(session),
+        'Unknown quotation',
+      );
+      const claim = await Account.findOneAndUpdate(
+        { key: 'converted:' + source },
+        { $inc: { balance: 1 } },
+        { upsert: true, session, returnDocument: 'after' },
+      );
+      guard(claim.balance === 1, 'Quotation already converted');
+    }
+    if (
+      ['sale', 'quote', 'adjust', 'configure', 'bulk', 'purchase'].includes(
+        kind,
+      )
+    ) {
       if (['configure', 'adjust'].includes(kind))
         guard(c.lines.length === 1, 'Select one product', 400);
       if (kind === 'purchase')

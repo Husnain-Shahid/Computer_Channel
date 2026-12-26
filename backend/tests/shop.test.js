@@ -182,3 +182,116 @@ test('serial unit and cost survive refund, duplicate refunds roll back', async (
   assert.equal((await call(ret)).status, 409);
   assert.equal((await Product.findById(p.id)).stock, 1);
 });
+
+test('cashier permissions, journal privacy and rollback on unconfirmed cash', async () => {
+  const staff = await User.create({
+    name: 'Counter',
+    email: 'counter@example.com',
+    role: 'customer',
+    phone: '03009876543',
+    password: 'Testing123!',
+  });
+  const session = signed(staff);
+  await ok({ kind: 'staff', userId: staff.id, role: 'cashier' });
+  const p = await product('pos');
+  const stock = await request(app)
+    .get(base + '/stock?q=' + encodeURIComponent(p.name))
+    .set('Authorization', 'Bearer ' + session);
+  assert.equal(stock.status, 200);
+  assert.equal(stock.body.items[0].cost, undefined);
+  assert.equal(
+    (await call({ kind: 'expense', amount: 1000, note: 'x' }, session)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        { ...sale(p), payments: [{ method: 'Cash', amount: 10000 }] },
+        session,
+      )
+    ).status,
+    409,
+  );
+  assert.equal((await Product.findById(p.id)).stock, 7);
+  const r = await call(sale(p), session);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.lines[0].cost, undefined);
+  assert.equal(r.body.cost, undefined);
+  const journal = await request(app)
+    .get(base + '/entries')
+    .set('Authorization', 'Bearer ' + session);
+  assert.equal(journal.body.totals, undefined);
+  assert.equal(journal.body.items.length, 1);
+  await ok({ kind: 'staff', userId: staff.id, role: 'none' });
+  assert.equal((await call(sale(p), session)).status, 403);
+});
+test('partial POS refund, assembly counts, weighted costs and bulk channels', async () => {
+  const p = await product('pos', 2),
+    other = await product('pos');
+  const bulk = {
+    kind: 'bulk',
+    lines: [p, other].map((x) => ({
+      id: x.id,
+      qty: 1,
+      version: x.updatedAt.toISOString(),
+    })),
+    channel: 'shared',
+    floor: 1,
+    note: 'publish',
+  };
+  await ok(bulk);
+  assert.equal((await call(bulk)).status, 409);
+  await ok({
+    kind: 'purchase',
+    lines: [{ id: p.id, qty: 2, price: 7000 }],
+    party: 'Vendor',
+    phone: '03005550000',
+  });
+  const body = {
+    kind: 'sale',
+    lines: [
+      { id: p.id, qty: 1 },
+      { id: other.id, qty: 1 },
+    ],
+    payments: [{ method: 'Bank', amount: 20000 }],
+  };
+  const invoice = await ok(body);
+  assert.equal(invoice.cost, 11000);
+  const ret = {
+    kind: 'return',
+    source: invoice.ref,
+    note: 'return',
+    returnIds: [p.id],
+    payments: [{ method: 'Bank', amount: 10000 }],
+  };
+  await ok(ret);
+  assert.equal((await call(ret)).status, 409);
+  const pc = await ok({
+    ...body,
+    build: true,
+    assembly: 500,
+    note: 'Custom PC',
+    payments: [{ method: 'Bank', amount: 20500 }],
+  });
+  const report = await request(app)
+    .get(base + '/entries?q=' + pc.ref)
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(report.body.totals.units, 1);
+  assert.equal(report.body.totals.revenue, 20500);
+});
+test('delivered online order records one sale and original cost; no second deduction', async () => {
+  const p = await product('shared');
+  const placed = await order(p);
+  await Product.updateOne({ _id: p._id }, { $set: { 'business.cost': 7777 } });
+  for (const status of ['Confirmed', 'Processing', 'Shipped', 'Delivered']) {
+    const res = await request(app)
+      .put('/api/admin/orders/' + placed.id + '/status')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ status });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  }
+  assert.equal((await Product.findById(p.id)).stock, 6);
+  const rows = await Entry.find({ kind: 'sale', source: placed.orderNumber });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].cost, 5000);
+});

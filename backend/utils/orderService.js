@@ -99,10 +99,8 @@ async function executeOrderPlacement({ user, shippingAddress, requestedItems }) 
     }
 
     const productMap = new Map(products.map((p) => [String(p._id), p]));
-    const [offerDetailsMap, saleMap] = await Promise.all([
-      getActiveOfferDetailsMap(productIds, session),
-      getSaleMap(productIds, session)
-    ]);
+    const offerDetailsMap = await getActiveOfferDetailsMap(productIds, session);
+    const saleMap = await getSaleMap(productIds, session);
 
     const decremented = [];
     const saleIncremented = [];

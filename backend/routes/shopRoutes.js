@@ -18,6 +18,9 @@ const input = z
   .object({
     kind: z.enum(permissions.owner),
     key: z.string().uuid(),
+    build: z.boolean().default(false),
+    assembly: amount.default(0),
+    returnIds: z.array(objectIdString).max(100).default([]),
     party: str,
     phone: z
       .string()
@@ -44,6 +47,7 @@ const input = z
         z
           .object({
             id: objectIdString,
+            version: str,
             qty: z.number().int().min(1).max(1000),
             price: amount.optional(),
             codes,
@@ -111,9 +115,10 @@ router.get('/stock', validate(query, 'query'), async (req, res) => {
   const manage = permissions[req.shop].includes('configure');
   const stock = manage || req.shop === 'inventory';
   guard(stock || req.shop === 'cashier', 'Inventory access required', 403);
-  const filter = stock
-    ? {}
-    : { channel: { $in: ['shared', 'allocated', 'pos'] }, isActive: true };
+  const filter =
+    stock && req.query.counter !== 'true' && req.query.counter !== '1'
+      ? {}
+      : { channel: { $in: ['shared', 'allocated', 'pos'] }, isActive: true };
   const regex = new RegExp(escapeRegex(q), 'i');
   if (q)
     filter.$or = [
@@ -213,6 +218,22 @@ router.get('/balances', validate(query, 'query'), async (req, res) => {
     total: await Account.countDocuments(filter),
   });
 });
+router.get('/staff', validate(query, 'query'), async (req, res) => {
+  guard(req.shop === 'owner', 'Owner only', 403);
+  const q = req.validatedQuery.q;
+  const users = await require('../models/User')
+    .find({
+      role: 'customer',
+      isActive: true,
+      ...(q
+        ? { email: new RegExp(escapeRegex(q), 'i') }
+        : { shopRole: { $exists: true } }),
+    })
+    .select('name email shopRole')
+    .limit(25)
+    .lean();
+  res.json(users);
+});
 router.get('/entries', validate(query, 'query'), async (req, res) => {
   const { from, to, kind, channel, method, actor, category, q, page } =
     req.validatedQuery;
@@ -275,7 +296,13 @@ router.get('/entries', validate(query, 'query'), async (req, res) => {
               expenses: when({ $eq: ['$kind', 'expense'] }, '$total'),
               purchases: when({ $eq: ['$kind', 'purchase'] }, '$total'),
               cash: { $sum: '$cash' },
-              units: when(sales, { $sum: '$lines.qty' }),
+              units: when(sales, {
+                $cond: [
+                  '$details.build',
+                  { $cond: [{ $eq: ['$kind', 'sale'] }, 1, -1] },
+                  { $sum: '$lines.qty' },
+                ],
+              }),
             },
           },
         ],
