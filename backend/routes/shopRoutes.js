@@ -164,6 +164,7 @@ router.get('/stock', validate(query, 'query'), async (req, res) => {
         id: p._id,
         name: p.name,
         category: p.category,
+        image: p.images?.[0]?.url,
         sku: b.sku,
         price: b.posPrice ?? money(p.price),
         pos: balances(p).pos,
@@ -291,17 +292,73 @@ router.get(
     res.json({ account, balance, overdue, rows });
   },
 );
+const User = require('../models/User');
+const {
+  normalizePhone,
+  isValidPhone,
+  validatePasswordStrength,
+} = require('../utils/password');
+const newStaff = z
+  .object({
+    name: z.string().trim().min(2).max(60),
+    email: z.string().trim().toLowerCase().email(),
+    phone: z
+      .string()
+      .transform(normalizePhone)
+      .refine(isValidPhone, 'Enter a valid phone number'),
+    password: z.string().superRefine((value, ctx) => {
+      const message = validatePasswordStrength(value);
+      if (message) ctx.addIssue({ code: 'custom', message });
+    }),
+    shopRole: z.enum([
+      'cashier',
+      'manager',
+      'inventory',
+      'technician',
+      'accountant',
+    ]),
+  })
+  .strict();
+router.post(
+  '/staff',
+  (req, res, next) => {
+    guard(req.shop === 'owner', 'Owner only', 403);
+    next();
+  },
+  validate(newStaff),
+  async (req, res) => {
+    try {
+      const user = await User.create({ ...req.body, role: 'customer' });
+      res
+        .status(201)
+        .json({
+          _id: user.id,
+          name: user.name,
+          email: user.email,
+          shopRole: user.shopRole,
+        });
+    } catch (error) {
+      if (error.code === 11000)
+        return res
+          .status(409)
+          .json({
+            error:
+              'Account already exists. Search for the account to assign access.',
+          });
+      throw error;
+    }
+  },
+);
 router.get('/staff', validate(query, 'query'), async (req, res) => {
   guard(req.shop === 'owner', 'Owner only', 403);
   const q = req.validatedQuery.q;
-  const users = await require('../models/User')
-    .find({
-      role: 'customer',
-      isActive: true,
-      ...(q
-        ? { email: new RegExp(escapeRegex(q), 'i') }
-        : { shopRole: { $exists: true } }),
-    })
+  const users = await User.find({
+    role: 'customer',
+    isActive: true,
+    ...(q
+      ? { email: new RegExp(escapeRegex(q), 'i') }
+      : { shopRole: { $exists: true } }),
+  })
     .select('name email shopRole')
     .limit(25)
     .lean();

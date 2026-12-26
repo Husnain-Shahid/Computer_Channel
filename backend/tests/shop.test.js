@@ -396,3 +396,40 @@ test('statement credits oldest open sale first and computes overdue dues in pais
   assert.equal(result.body.overdue, 7000);
   assert.equal(result.body.balance, 17000);
 });
+
+test('owner provisions and revokes a cashier without granting admin privileges', async () => {
+  const credentials = {
+    email: 'newclerk@example.com',
+    password: 'Sample12345!',
+  };
+  const staff = {
+    ...credentials,
+    name: 'Shop clerk',
+    phone: '03008884567',
+    shopRole: 'cashier',
+  };
+  const create = (body, t = token) =>
+    request(app)
+      .post(base + '/staff')
+      .set('Authorization', 'Bearer ' + t)
+      .send(body);
+  await create(staff, signed(buyer)).expect(403);
+  await create({ ...staff, shopRole: 'owner' }).expect(400);
+  const { body } = await create(staff).expect(201);
+  assert.equal(body.password, undefined);
+  await create(staff).expect(409);
+  const login = await request(app)
+    .post('/api/auth/login')
+    .send(credentials)
+    .expect(200);
+  const t = login.body.accessToken;
+  const get = (url) =>
+    request(app)
+      .get(url)
+      .set('Authorization', 'Bearer ' + t);
+  assert.equal((await get(base + '/me').expect(200)).body.role, 'cashier');
+  await get('/api/admin/users').expect(403);
+  await create(staff, t).expect(403);
+  await ok({ kind: 'staff', userId: body._id, role: 'none' });
+  await get(base + '/me').expect(403);
+});
