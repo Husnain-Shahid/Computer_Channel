@@ -6,7 +6,6 @@ import { apiClient, formatApiError } from '@/lib/apiClient';
 import {
   Search,
   Printer,
-  Plus,
   ArrowRight,
   Download,
   ShoppingCart,
@@ -85,6 +84,7 @@ type Entry = {
     id: string;
     name: string;
     qty: number;
+    price?: number;
     total: number;
     units?: { code: string }[];
     warranty?: number;
@@ -106,6 +106,7 @@ type Result = {
   total: number;
   totals?: Record<string, number>;
   days?: { _id: string; sales: number }[];
+  groups?: Record<string, { _id: string; qty: number; sales: number }[]>;
   products?: { _id: string; name: string; qty: number; revenue: number }[];
 };
 type Balance = { key: string; party: string; balance: number };
@@ -188,10 +189,19 @@ function Receipt({ entry: e, close }: { entry: Entry; close: () => void }) {
           <div className="receiptLine" key={l.id}>
             <b>{l.name}</b>
             <p>
-              {l.qty} units · {rs(l.total)}
+              {l.qty} units {l.price != null ? ' × ' + rs(l.price) : ''} ·{' '}
+              {rs(l.total)}
             </p>
             {l.units?.map((u) => u.code).join(', ')}{' '}
-            {l.warranty ? <small>{l.warranty} days warranty</small> : null}
+            {l.warranty ? (
+              <small>
+                {l.warranty} days warranty{' '}
+                {e.kind === 'sale'
+                  ? ' · expires ' +
+                    date(new Date(Date.parse(e.at) + l.warranty * 86400000))
+                  : ''}
+              </small>
+            ) : null}
             {e.kind === 'adjust' && (
               <p>
                 {l.before} → {l.after}
@@ -235,11 +245,35 @@ export default function Shop({ start = 'sale' }: { start?: string }) {
 }
 function Workspace({ start }: { start: string }) {
   const [me, setMe] = useState<Me>(),
-    [mode, setMode] = useState(start),
+    [mode, setMode] = useState(() =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(location.search).get('view') === 'configure'
+        ? 'configure'
+        : start,
+    ),
     [error, fail] = useState(''),
     [rev, refresh] = useState(0),
     [receipt, show] = useState<Entry>(),
     [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine,
+  );
+  useEffect(() => {
+    const connection = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) refresh((n) => n + 1);
+    };
+    window.addEventListener('online', connection);
+    window.addEventListener('offline', connection);
+    if (location.pathname === '/shop' && 'serviceWorker' in navigator)
+      void navigator.serviceWorker
+        .register('/shop-worker.js', { scope: '/shop' })
+        .catch(() => {});
+    return () => {
+      window.removeEventListener('online', connection);
+      window.removeEventListener('offline', connection);
+    };
+  }, []);
   const actions = me?.actions || [];
   const views = Object.keys(labels).filter(
     (k) =>
@@ -254,12 +288,13 @@ function Workspace({ start }: { start: string }) {
       .catch((err) => fail(formatApiError(err, 'Shop access required')));
   }, [rev]);
   const view = views.includes(mode) ? mode : views[0];
-  useEffect(() => {
-    if (new URLSearchParams(location.search).get('view') === 'configure')
-      setMode('configure');
-  }, []);
+
   const pending = useRef<{ body: string; key: string } | null>(null);
   async function save(data: Record<string, unknown>) {
+    if (!navigator.onLine) {
+      fail('Offline. Keep this tab open and retry after reconnecting.');
+      return;
+    }
     if (busy) return;
     const body = JSON.stringify(data);
     if (pending.current && pending.current.body !== body) {
@@ -292,6 +327,11 @@ function Workspace({ start }: { start: string }) {
   }
   return (
     <div className="shop">
+      {!online && (
+        <p className="problem">
+          Offline · Hold draft items here. Checkout requires a connection.
+        </p>
+      )}
       <div className="row spread">
         <div>
           <small>
@@ -413,13 +453,22 @@ function Operation({
     [discount, setDiscount] = useState('0'),
     [payments, setPayments] = useState<Record<string, string>>({}),
     [amount, setAmount] = useState('');
+  const [tender, setTender] = useState('');
   const [channel, setChannel] = useState(''),
     [remove, setRemove] = useState(false),
     [cost, setCost] = useState(''),
     [markup, setMarkup] = useState('20'),
     [pos, setPos] = useState('');
-  const [held, setHeld] = useState<Line[][]>([]);
   const storage = 'cc.drafts.' + me.email;
+  const [held, setHeld] = useState<Line[][]>(() => {
+    try {
+      return view === 'sale'
+        ? JSON.parse(sessionStorage.getItem(storage) || '[]')
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const select = ['configure', 'adjust'].includes(view),
     stock =
       view === 'bulk' || select || ['purchase', 'quote', 'sale'].includes(view),
@@ -433,6 +482,29 @@ function Operation({
     ].includes(view);
   const selected = cart[0]?.item;
   const focus = useRef<HTMLInputElement>(null);
+  const billForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (busy || document.querySelector('.shop [role=dialog]')) return;
+      if (e.key === 'F2' && focus.current) {
+        e.preventDefault();
+        focus.current.select();
+      }
+      const fields: Record<string, string> = {
+        F4: 'party',
+        F6: 'discount',
+        F9: 'Cash',
+      };
+      const el = billForm.current?.elements.namedItem(fields[e.key]);
+      if (el instanceof HTMLInputElement) {
+        e.preventDefault();
+        el.focus();
+        el.select();
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [busy]);
   const [build, setBuild] = useState(false),
     [assembly, setAssembly] = useState(''),
     [invoice, setInvoice] = useState<Entry>(),
@@ -445,15 +517,7 @@ function Operation({
       )
     : paisa(amount);
   const paid = methods.reduce((a, m) => a + paisa(payments[m] || ''), 0);
-  useEffect(() => {
-    if (view === 'sale') {
-      try {
-        setHeld(JSON.parse(sessionStorage.getItem(storage) || '[]'));
-      } catch {
-        setIssue('Draft storage unavailable');
-      }
-    }
-  }, [view, storage]);
+
   function keep(rows: Line[][]) {
     try {
       sessionStorage.setItem(storage, JSON.stringify(rows));
@@ -465,8 +529,20 @@ function Operation({
     return true;
   }
   function hold() {
-    if (cart.length && keep([...held, cart])) {
+    const snapshot = cart.map((l) => ({
+      ...l,
+      item: {
+        id: l.item.id,
+        name: l.item.name,
+        price: l.item.price,
+        category: l.item.category,
+        codes: l.item.codes ? [] : undefined,
+      } as Item,
+    }));
+    if (cart.length && keep([...held, snapshot])) {
       setCart([]);
+      setBuild(false);
+      setAssembly('');
       setPayments({});
       setDiscount('0');
     }
@@ -502,22 +578,32 @@ function Operation({
       clearTimeout(t);
       clearInterval(interval);
     };
-  }, [rev, stock, page, search]);
+  }, [rev, stock, page, search, view]);
   function patch(i: number, values: Partial<Line>) {
     setCart((old) => old.map((l, j) => (i === j ? { ...l, ...values } : l)));
   }
   function add(item: Item) {
+    const scanned = item.codes?.includes(search.toUpperCase())
+      ? search.toUpperCase()
+      : '';
     const i = cart.findIndex((l) => l.item.id === item.id);
     if (view === 'bulk' && i >= 0) return;
     if (i >= 0 && !select) {
-      patch(i, { qty: cart[i].qty + 1 });
+      if (scanned && split(cart[i].codes).includes(scanned)) {
+        setIssue('Serial already selected');
+        return;
+      }
+      patch(i, {
+        qty: cart[i].qty + 1,
+        codes: [cart[i].codes, scanned].filter(Boolean).join(' '),
+      });
       return;
     }
     const line = {
       item,
       qty: 1,
       price: view === 'purchase' ? (item.cost ?? 0) : item.price,
-      codes: '',
+      codes: scanned,
     };
     setCart(select ? [line] : [...cart, line]);
     if (view !== 'bulk') setChannel(item.channel);
@@ -578,6 +664,7 @@ function Operation({
       setPayments({});
       setDiscount('0');
       setRemove(false);
+      setTender('');
       setBuild(false);
       setAssembly('');
       setInvoice(undefined);
@@ -598,13 +685,39 @@ function Operation({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              onKeyDown={(e) => {
-                if (
-                  e.key === 'Enter' &&
-                  items.length === 1 &&
-                  (!['sale', 'quote'].includes(view) || items[0].pos > 0)
-                )
-                  add(items[0]);
+              onKeyDown={async (e) => {
+                if (e.key !== 'Enter' || !search.trim() || busy) return;
+                e.preventDefault();
+                const input = e.currentTarget;
+                try {
+                  const { data } = await apiClient.get<{
+                    items: Item[];
+                    total: number;
+                  }>(base + '/stock', {
+                    params: {
+                      q: search,
+                      counter: ['sale', 'quote'].includes(view),
+                    },
+                  });
+                  if (input.value !== search) return;
+                  const match =
+                    data.items.find(
+                      (x) =>
+                        x.sku === search.toUpperCase() ||
+                        x.codes?.includes(search.toUpperCase()),
+                    ) ?? (data.total === 1 ? data.items[0] : undefined);
+                  if (
+                    match &&
+                    (!['sale', 'quote'].includes(view) || match.pos > 0)
+                  ) {
+                    add(match);
+                    setSearch('');
+                    setPage(1);
+                  } else
+                    setIssue('Select an available product from the results.');
+                } catch {
+                  setIssue('Could not verify barcode');
+                }
               }}
               placeholder="Name, SKU, barcode or serial number"
             />
@@ -652,7 +765,7 @@ function Operation({
           <Pager page={page} set={setPage} max={pages(count, 24)} />
         </section>
       )}
-      <form className="panel" onSubmit={submit}>
+      <form ref={billForm} className="panel" onSubmit={submit}>
         <fieldset disabled={busy}>
           <h3 className="row">
             <ShoppingCart size={19} />
@@ -723,17 +836,18 @@ function Operation({
                   )}
                 </div>
               )}
-              {l.item.codes && view !== 'configure' && view !== 'quote' && (
-                <label>
-                  Serial numbers, separated by spaces
-                  <input
-                    required
-                    value={l.codes}
-                    onChange={(e) => patch(i, { codes: e.target.value })}
-                  />
-                  <small>{l.item.codes.join(' · ')}</small>
-                </label>
-              )}
+              {l.item.codes &&
+                !['bulk', 'configure', 'quote'].includes(view) && (
+                  <label>
+                    Serial numbers, separated by spaces
+                    <input
+                      required
+                      value={l.codes}
+                      onChange={(e) => patch(i, { codes: e.target.value })}
+                    />
+                    <small>{l.item.codes.join(' · ')}</small>
+                  </label>
+                )}
             </div>
           ))}
 
@@ -934,6 +1048,7 @@ function Operation({
                 min="0"
                 max={me.role === 'cashier' ? 5 : 95}
                 step=".01"
+                name="discount"
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
               />
@@ -1123,6 +1238,7 @@ function Operation({
                       min="0"
                       step=".01"
                       placeholder="0"
+                      name={m}
                       value={payments[m] || ''}
                       onChange={(e) =>
                         setPayments({ ...payments, [m]: e.target.value })
@@ -1146,6 +1262,24 @@ function Operation({
                 </button>
               </div>
               <p>
+                {view === 'sale' && paisa(payments.Cash || '') > 0 && (
+                  <>
+                    <span>Cash tendered </span>
+                    <input
+                      aria-label="Cash tendered"
+                      type="number"
+                      step=".01"
+                      min={payments.Cash}
+                      value={tender}
+                      onChange={(e) => setTender(e.target.value)}
+                    />
+                    {tender && (
+                      <span>
+                        Change {rs(paisa(tender) - paisa(payments.Cash))} ·{' '}
+                      </span>
+                    )}
+                  </>
+                )}
                 {paid > total ? 'Overpayment' : 'Remaining'}{' '}
                 <b>{rs(Math.abs(total - paid))}</b>
               </p>
@@ -1193,6 +1327,8 @@ function Reports({
     [accounts, accountsSet] = useState<Balance[]>([]),
     [err, fail] = useState('');
   const change = (patch: Record<string, string>) => {
+    update(undefined);
+    accountsSet([]);
     set({ ...filters, ...patch });
     setPage(1);
   };
@@ -1223,6 +1359,26 @@ function Reports({
   }, [page, filters, balances, rev]);
   const t = data?.totals;
   const rows = data?.items || [];
+  async function excel() {
+    try {
+      const params = {
+        ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+        export: 'excel',
+      };
+      const r = await apiClient.get(
+        base + (balances ? '/balances' : '/entries'),
+        { params, responseType: 'blob' },
+      );
+      const url = URL.createObjectURL(r.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'computer-channel.xml';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      fail('Spreadsheet export failed');
+    }
+  }
   function csv() {
     const values = balances
       ? [
@@ -1368,6 +1524,12 @@ function Reports({
           >
             Reset
           </button>
+          {(balances || data?.totals) && (
+            <button onClick={excel}>
+              <Download size={14} />
+              Excel XML · all results
+            </button>
+          )}
           <button onClick={csv}>
             <Download size={14} />
             Page CSV
@@ -1385,6 +1547,7 @@ function Reports({
             {Object.entries({
               'Net sales': rs(t.revenue || 0),
               'Units sold': t.units || 0,
+              'Cash movement': rs(t.cash || 0),
               Purchases: rs(t.purchases || 0),
               Expenses: rs(t.expenses || 0),
               'Gross profit': t.unknown
@@ -1404,6 +1567,54 @@ function Reports({
             Filtered journal entries · PKT · product search includes entire
             matching bills
           </small>
+          {!!data?.days?.length && (
+            <div className="panel">
+              <h3>Daily net sales</h3>
+              <div className="spark">
+                {data.days
+                  .slice()
+                  .reverse()
+                  .map((d) => (
+                    <div
+                      key={d._id}
+                      className="bar"
+                      title={d._id + ' · ' + rs(d.sales)}
+                    >
+                      <span
+                        style={{
+                          height: Math.max(
+                            2,
+                            (Math.abs(d.sales) /
+                              Math.max(
+                                1,
+                                ...data.days!.map((x) => Math.abs(x.sales)),
+                              )) *
+                              110,
+                          ),
+                          background: d.sales < 0 ? '#ba4545' : '#225bcb',
+                        }}
+                      />
+                      <small>{d._id.slice(5)}</small>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+          <div className="tiles">
+            {Object.entries(data?.groups || {}).map(([k, group]) => (
+              <div className="panel" key={k}>
+                <h3>{k}</h3>
+                {group.map((row) => (
+                  <div className="row spread" key={row._id || 'other'}>
+                    <b>
+                      {row._id || 'Other'} · {row.qty}
+                    </b>{' '}
+                    {rs(row.sales)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
           {data?.products?.length ? (
             <details className="panel">
               <summary>Top products & daily net sales</summary>

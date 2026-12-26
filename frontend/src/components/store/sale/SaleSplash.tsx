@@ -15,7 +15,7 @@ export function SaleSplash() {
   const splashEvent = liveSales.find((ev) => ev.showSplash);
 
   useEffect(() => {
-    if (!splashEvent || pathname?.startsWith('/admin')) {
+    if (!splashEvent || pathname==='/shop' || pathname?.startsWith('/admin')) {
       setOpenEventId(null);
       return;
     }

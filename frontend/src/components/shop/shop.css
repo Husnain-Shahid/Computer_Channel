@@ -264,3 +264,24 @@
     width: 72mm;
   }
 }
+
+.shop .spark {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  overflow: auto;
+}
+.shop .bar {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 40px;
+  text-align: center;
+}
+.shop .bar span {
+  display: block;
+  border-radius: 5px 5px 0 0;
+}
+.shop .panel {
+  overflow-wrap: anywhere;
+}

@@ -247,12 +247,13 @@ export default function AdminProductsPage() {
   };
 
   const handleDelete = async (id: string) => {
+    if(!window.confirm('Archive this product on all sales channels?'))return;
     setErr('');
     setMsg('');
     try {
       await apiClient.delete(`/admin/products/${id}`);
       if (editingId === id) resetForm();
-      setMsg('Product deleted.');
+      setMsg('Product archived. Reactivate it by editing the product.');
       await loadData();
     } catch (error) {
       setErr(formatApiError(error));
@@ -670,7 +671,7 @@ export default function AdminProductsPage() {
                         onClick={() => handleDelete(p._id)}
                         className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
                       >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                        <Trash2 className="h-3.5 w-3.5" /> Archive
                       </button>
                     </div>
                   </td>

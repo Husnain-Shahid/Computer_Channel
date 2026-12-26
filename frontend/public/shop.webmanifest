@@ -1,0 +1,22 @@
+{
+  "id": "/shop",
+  "start_url": "/shop",
+  "scope": "/shop",
+  "name": "Computer Channel Shop",
+  "short_name": "CC Counter",
+  "display": "standalone",
+  "background_color": "#f5f8fc",
+  "theme_color": "#194fc1",
+  "icons": [
+    {
+      "src": "/counter-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/counter-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

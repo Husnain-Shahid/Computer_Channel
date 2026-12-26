@@ -58,7 +58,7 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Administrator Dashboard</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Online Store Dashboard</h1>
           <p className="mt-1 text-sm text-slate-500">
             Store performance, inventory health, and recent customer orders.
           </p>
@@ -97,7 +97,7 @@ export default function AdminDashboardPage() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Total Revenue
+                  Online order value
                 </span>
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                   <DollarSign className="h-5 w-5" />
@@ -170,8 +170,8 @@ export default function AdminDashboardPage() {
             <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">Revenue Trend</h2>
-                  <p className="text-xs text-slate-500">Daily non-cancelled revenue</p>
+                  <h2 className="text-base font-bold text-slate-900">Online order trend</h2>
+                  <p className="text-xs text-slate-500">Non-cancelled orders including pending sales</p>
                 </div>
                 <Link
                   href="/admin/sales"
