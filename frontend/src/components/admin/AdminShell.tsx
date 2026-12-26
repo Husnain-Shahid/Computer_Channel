@@ -28,8 +28,8 @@ import { useAuth } from '@/context/AuthContext';
 
 const NAV_ITEMS = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/admin/pos', label: 'Point of Sale', icon: ShoppingBag },
-  { href: '/admin/reports', label: 'Business Reports', icon: BarChart3 },
+  { href: '/shop', label: 'Point of Sale', icon: ShoppingBag },
+  { href: '/shop?view=history', label: 'Business Reports', icon: BarChart3 },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/categories', label: 'Categories', icon: FolderTree },
   { href: '/admin/inventory', label: 'Inventory', icon: Boxes },
@@ -39,6 +39,7 @@ const NAV_ITEMS = [
   { href: '/admin/offers', label: 'Offers', icon: Tag },
   { href: '/admin/updates', label: 'Daily Updates', icon: Megaphone },
   { href: '/admin/reviews', label: 'Reviews', icon: MessageSquareCheck },
+  { href: '/admin/staff', label: 'POS Staff', icon: Users },
   { href: '/admin/users', label: 'Users & Admins', icon: Users },
   { href: '/admin/notifications', label: 'Notifications', icon: Bell },
   { href: '/admin/store-settings', label: 'Store Settings', icon: MapPin },

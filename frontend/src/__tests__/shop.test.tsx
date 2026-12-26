@@ -29,23 +29,28 @@ it('holds, resumes and retries the exact same POS bill without changing the chec
           total: 1,
         },
   }));
-  post
-    .mockRejectedValueOnce(new Error('Network'))
-    .mockResolvedValueOnce({
-      data: {
-        ref: 'SALE-123',
-        kind: 'sale',
-        at: new Date().toISOString(),
-        total: 5000000,
-        lines: [],
-      },
-    });
+  post.mockRejectedValueOnce(new Error('Network')).mockResolvedValueOnce({
+    data: {
+      ref: 'SALE-123',
+      kind: 'sale',
+      at: new Date().toISOString(),
+      total: 5000000,
+      lines: [],
+    },
+  });
   render(<Shop />);
   await u.click(await screen.findByText('Laptop'));
   expect(screen.queryByText('Stock & pricing')).toBeNull();
+  expect(screen.queryByText('Admin console')).toBeNull();
+  await u.click(screen.getByLabelText('Increase quantity'));
+  expect(screen.getByRole('heading', { name: 'Rs 100,000' })).toBeTruthy();
+  await u.click(screen.getByLabelText('Decrease quantity'));
   await u.click(screen.getByText('Hold items'));
   await u.click(screen.getByText('Resume #1'));
   await u.click(screen.getByText('All bank'));
+  expect(screen.getByText('All bank').getAttribute('aria-pressed')).toBe(
+    'true',
+  );
   await u.click(screen.getByText('Complete sale'));
   await screen.findByText('Retry bill');
   await u.click(screen.getByText('Complete sale'));

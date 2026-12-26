@@ -1,4 +1,4 @@
-import Shop from '@/components/shop/Shop';
+import { redirect } from 'next/navigation';
 export default function Page() {
-  return <Shop start="history" />;
+  redirect('/shop?view=history');
 }

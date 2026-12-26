@@ -1,3 +1,8 @@
+.shop .row button[aria-pressed='true'] {
+  background: #e7efff;
+  color: #164db7;
+  border-color: #2563eb;
+}
 .shop {
   --edge: #dae3ed;
   color: #162c43;
@@ -284,4 +289,457 @@
 }
 .shop .panel {
   overflow-wrap: anywhere;
+}
+
+.shop.terminal {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  padding: 0;
+  min-height: 100dvh;
+  background: #f3f6fa;
+  color: #13233a;
+}
+.shop .rail,
+.shop.staffLogin {
+  background: #101e32;
+  color: #fff;
+}
+.shop .rail {
+  height: 100dvh;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 13px;
+}
+.shop .counterBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 23px 6px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.shop .counterBrand span {
+  background: #2563eb;
+  color: white;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  width: 39px;
+  height: 39px;
+}
+.shop .counterBrand small {
+  display: block;
+  font-size: 10px;
+  color: #849bb9;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.shop .rail nav {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #324663 transparent;
+  margin: 0;
+  padding-bottom: 18px;
+}
+.shop .rail nav small {
+  display: block;
+  margin: 22px 12px 8px;
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: #91a5bf;
+}
+.shop .rail :is(a, button) {
+  width: 100%;
+  background: none;
+  color: #cbdaed;
+  justify-content: flex-start;
+  border: 0;
+  gap: 12px;
+  padding: 11px 13px;
+  margin: 1px 0;
+  font-weight: 550;
+}
+.shop .rail :is(a, button):hover {
+  background: #ffffff12;
+  color: white;
+}
+.shop .rail button[aria-current] {
+  background: #2765eb;
+  color: white;
+  box-shadow: 0 4px 12px #03112935;
+}
+.shop .identity {
+  padding: 10px 0 16px;
+  border-top: 1px solid #ffffff21;
+}
+.shop .identity :is(strong, span) {
+  display: block;
+  margin: 0 13px;
+  text-transform: capitalize;
+}
+.shop .identity strong {
+  margin-top: 12px;
+}
+.shop .identity span {
+  font-size: 12px;
+  color: #9db1ca;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+  margin-bottom: 8px;
+}
+.shop .desk {
+  min-width: 0;
+}
+.shop .desk header {
+  display: flex;
+  align-items: center;
+  background: white;
+  border-bottom: 1px solid var(--edge);
+  padding: 0 24px;
+  min-height: 76px;
+  gap: 12px;
+}
+.shop .desk header h1 {
+  margin: 0;
+  font-size: 23px;
+}
+.shop .desk header .row {
+  margin-left: auto;
+}
+.shop .connection {
+  color: #047556;
+  font-size: 12px;
+  font-weight: 650;
+  margin-right: 12px;
+}
+.shop .connection:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: currentColor;
+  margin-right: 7px;
+}
+.shop .deskBody {
+  padding: 22px;
+}
+.shop .desk .menuBtn,
+.shop .shade {
+  display: none;
+}
+.shop .split {
+  grid-template-columns: minmax(0, 1fr) clamp(350px, 32vw, 440px);
+}
+.shop .split section {
+  min-width: 0;
+}
+.shop .search {
+  box-shadow: 0 2px 4px #12294006;
+  padding: 5px 14px;
+  color: #516b89;
+  border-radius: 12px;
+  margin: 0 0 20px;
+}
+.shop .search input:not([type='checkbox']) {
+  margin: 0;
+  background: white;
+  border: 0;
+  min-width: 0;
+  outline: none;
+}
+.shop .search:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px #2563eb18;
+}
+.shop kbd,
+.shop h3 small {
+  background: #edf2f9;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.shop .catalog {
+  grid-template-columns: repeat(auto-fill, minmax(min(178px, 100%), 1fr));
+  gap: 14px;
+}
+.shop .tile {
+  padding: 12px;
+  gap: 5px;
+  box-shadow: 0 3px 5px #18274d05;
+}
+.shop .tile:enabled:hover {
+  box-shadow: 0 5px 16px #134eaf12;
+  border-color: #568cf3;
+}
+.shop .tile .thumb {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  height: 124px;
+  color: #849bbc;
+  background: linear-gradient(135deg, #f5f8fc, #eaf0f7);
+  border-radius: 9px;
+  margin-bottom: 8px;
+}
+.shop .thumb img {
+  width: 100%;
+  height: 124px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.shop .thumb em {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  color: #006749;
+  background: #dbfaeb;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.shop .thumb .empty {
+  background: #ffebe4;
+  color: #9c3622;
+}
+.shop .tile small {
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.shop .tile b {
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+.shop .tilePrice {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #174fcb;
+  font-size: 16px;
+  margin-top: auto;
+  padding-top: 9px;
+}
+.shop .tilePrice svg {
+  background: #eaf1ff;
+  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  flex: none;
+}
+.shop .ticket {
+  position: sticky;
+  top: 15px;
+  max-height: calc(100dvh - 30px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 20px;
+  box-shadow: 0 6px 20px #13254408;
+}
+.shop .ticket h3 {
+  margin-top: 0;
+}
+.shop .placeholder {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 7px;
+  color: #607795;
+  font-size: 13px;
+  text-align: center;
+  padding: 32px 8px;
+  border: 1px dashed #c8d6e9;
+  border-radius: 12px;
+  background: #f8faff;
+  margin: 15px 0;
+}
+.shop .placeholder b {
+  color: #263f60;
+  font-size: 15px;
+}
+.shop .placeholder svg {
+  color: #4972bd;
+  margin-bottom: 6px;
+}
+.shop .billOptions {
+  margin: 12px 0;
+  border-block: 1px solid #ebeff5;
+}
+.shop summary {
+  cursor: pointer;
+  padding: 13px 0;
+  font-weight: 650;
+  font-size: 13px;
+  color: #304866;
+}
+.shop .due h2 {
+  margin: 0;
+}
+.shop .qty {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  margin-top: 4px;
+}
+.shop .qty button {
+  padding: 7px;
+  height: 38px;
+}
+.shop .qty input:not([type='checkbox']) {
+  min-width: 0;
+  text-align: center;
+  appearance: textfield;
+  margin: 0;
+  padding: 10px 2px;
+}
+.shop .qty input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.shop .primary {
+  background: #225ee2;
+  border-color: #225ee2;
+}
+.shop .primary.submit {
+  font-size: 15px;
+  gap: 12px;
+}
+.shop .standalone {
+  margin: auto;
+  padding: 26px;
+}
+.shop.staffLogin {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at top left, #1f4074, transparent 60%), #0c192d;
+}
+.shop.staffLogin .panel {
+  max-width: 425px;
+  width: 100%;
+  padding: clamp(20px, 5vw, 38px);
+  color: #172b48;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px #04112850;
+}
+.shop.staffLogin .counterBrand {
+  padding: 0 0 24px;
+}
+.shop.staffLogin label {
+  margin-top: 20px;
+}
+.shop.staffLogin a {
+  display: flex;
+  border: none;
+  margin-top: 15px;
+}
+.shop .teamGrid {
+  display: grid;
+  grid-template-columns: minmax(290px, 2fr) 3fr;
+  gap: 20px;
+  align-items: start;
+  margin-top: 24px;
+}
+.shop.team .row select {
+  width: auto;
+  flex: 1;
+}
+@media (max-width: 1150px) {
+  .shop.terminal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shop .rail {
+    display: none;
+  }
+  .shop .desk .menuBtn {
+    display: flex;
+  }
+  .shop.menuOpen .rail {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 52;
+    width: 246px;
+  }
+  .shop.menuOpen .shade {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0e192d80;
+    border: 0;
+    z-index: 51;
+  }
+}
+@media (min-width: 850px) {
+  .shop .desk .split {
+    display: grid;
+  }
+  .shop .desk .split > section .tiles {
+    max-height: none;
+  }
+}
+@media (max-width: 849px) {
+  .shop .ticket {
+    position: static;
+    max-height: none;
+  }
+  .shop .teamGrid {
+    display: block;
+  }
+  .shop .deskBody {
+    padding: 13px;
+  }
+  .shop .desk header {
+    padding: 0 12px;
+    gap: 6px;
+    min-height: 64px;
+  }
+  .shop .desk header h1 {
+    font-size: 18px;
+  }
+  .shop .connection {
+    display: none;
+  }
+  .shop .desk header button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .shop .catalog {
+    grid-template-columns: repeat(auto-fill, minmax(min(143px, 100%), 1fr));
+    gap: 8px;
+  }
+  .shop .tile {
+    padding: 8px;
+  }
+  .shop .tilePrice {
+    font-size: 13px;
+  }
+  .shop .tile .thumb,
+  .shop .thumb img {
+    height: 84px;
+  }
+  .shop .ticket {
+    padding: 14px;
+  }
+}
+@media print {
+  .shop.terminal {
+    display: block;
+    background: white;
+  }
+  .shop .deskBody {
+    padding: 0;
+  }
 }

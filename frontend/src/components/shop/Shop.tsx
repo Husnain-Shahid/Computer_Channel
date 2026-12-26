@@ -4,6 +4,31 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient, formatApiError } from '@/lib/apiClient';
 import {
+  Cpu,
+  FileText,
+  ChartColumn,
+  Undo2,
+  Unlock,
+  Lock,
+  Boxes,
+  SlidersHorizontal,
+  Layers,
+  ClipboardList,
+  PackagePlus,
+  PackageMinus,
+  BookOpen,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  Wrench,
+  ShieldCheck,
+  Ticket,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  Minus,
+  Package,
   Search,
   Printer,
   ArrowRight,
@@ -34,10 +59,10 @@ const labels: Record<string, string> = {
   repair: 'Repair',
   warranty: 'Warranty claim',
   update: 'Update ticket',
-  staff: 'Staff access',
 };
 const methods = ['Cash', 'Bank', 'Card', 'Easypaisa', 'JazzCash'];
 type Item = {
+  image?: string;
   id: string;
   name: string;
   category: string;
@@ -238,23 +263,117 @@ function Receipt({ entry: e, close }: { entry: Entry; close: () => void }) {
     </div>
   );
 }
+const sections = [
+  ['Counter', 'sale', 'quote', 'return', 'history', 'open', 'close'],
+  [
+    'Inventory',
+    'configure',
+    'adjust',
+    'bulk',
+    'order',
+    'purchase',
+    'supplierReturn',
+  ],
+  ['Accounts', 'balances', 'receive', 'pay', 'expense'],
+  ['Service', 'repair', 'warranty', 'update'],
+];
+const icons: Record<string, typeof Search> = {
+  sale: ShoppingCart,
+  quote: FileText,
+  history: ChartColumn,
+  return: Undo2,
+  open: Unlock,
+  close: Lock,
+  configure: Boxes,
+  adjust: SlidersHorizontal,
+  bulk: Layers,
+  order: ClipboardList,
+  purchase: PackagePlus,
+  supplierReturn: PackageMinus,
+  balances: BookOpen,
+  receive: ArrowDownLeft,
+  pay: ArrowUpRight,
+  expense: Wallet,
+  repair: Wrench,
+  warranty: ShieldCheck,
+  update: Ticket,
+};
+function Brand() {
+  return (
+    <div className="counterBrand">
+      <span>
+        <Cpu size={23} />
+      </span>
+      <div>
+        Computer Channel<small>Point of sale</small>
+      </div>
+    </div>
+  );
+}
+function StaffLogin() {
+  const { login } = useAuth();
+  const [error, set] = useState(''),
+    [busy, lock] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    lock(true);
+    try {
+      await login(
+        String(data.get('email')).trim(),
+        String(data.get('password')),
+      );
+    } catch (err) {
+      set(formatApiError(err, 'Sign-in failed.'));
+      lock(false);
+    }
+  }
+  return (
+    <div className="shop staffLogin">
+      <form className="panel" onSubmit={submit}>
+        <Brand />
+        <h1>Staff sign in</h1>
+        <p>Use the account assigned by your shop owner.</p>
+        <label>
+          Email address
+          <input required name="email" type="email" autoComplete="username" />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            required
+            type="password"
+            autoComplete="current-password"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="problem">
+            {error}
+          </p>
+        )}
+        <button disabled={busy} className="primary submit">
+          {busy ? 'Signing in…' : 'Open counter'} <ArrowRight size={17} />
+        </button>
+        <Link href="/">Return to store</Link>
+      </form>
+    </div>
+  );
+}
 export default function Shop({ start = 'sale' }: { start?: string }) {
   const { user, loading } = useAuth();
   if (loading) return <p>Loading account…</p>;
-  if (!user)
-    return (
-      <Link className="p-8" href="/login">
-        Sign in to access the shop
-      </Link>
-    );
+  if (!user) return <StaffLogin />;
   return <Workspace key={user.email} start={start} />;
 }
 function Workspace({ start }: { start: string }) {
+  const { logout } = useAuth();
+  const [menu, toggle] = useState(false);
   const [me, setMe] = useState<Me>(),
     [mode, setMode] = useState(() =>
-      typeof window !== 'undefined' &&
-      new URLSearchParams(location.search).get('view') === 'configure'
-        ? 'configure'
+      typeof window !== 'undefined'
+        ? new URLSearchParams(location.search).get('view') || start
         : start,
     ),
     [error, fail] = useState(''),
@@ -291,7 +410,10 @@ function Workspace({ start }: { start: string }) {
     apiClient
       .get(base + '/me')
       .then((r) => setMe(r.data))
-      .catch((err) => fail(formatApiError(err, 'Shop access required')));
+      .catch((err) => {
+        if (err.response?.status === 403) setMe(undefined);
+        fail(formatApiError(err, 'Shop access required'));
+      });
   }, [rev]);
   const view = views.includes(mode) ? mode : views[0];
 
@@ -331,119 +453,166 @@ function Workspace({ start }: { start: string }) {
       setBusy(false);
     }
   }
-  return (
-    <div className="shop">
-      {!online && (
-        <p className="problem">
-          Offline · Hold draft items here. Checkout requires a connection.
-        </p>
-      )}
-      <div className="row spread">
-        <div>
-          <small>
-            COMPUTER CHANNEL &nbsp; / &nbsp; {me?.role.toUpperCase()}
-          </small>
-          <h1>{labels[view] || 'Shop workspace'}</h1>
-        </div>
-        <div className="row">
-          <span className="badge">
-            {me?.shift ? 'Drawer · ' + rs(me.shift.cash) : 'Drawer closed'}
-          </span>
-          <button
-            aria-label="Refresh shop"
-            onClick={() => refresh((n) => n + 1)}
-          >
-            <RefreshCw size={16} />
-          </button>
-          <Link href={me?.role === 'owner' ? '/admin/dashboard' : '/'}>
-            Exit
-          </Link>
+  function navigate(k: string) {
+    if (
+      k !== view &&
+      document.querySelector('.ticket .receiptLine') &&
+      !window.confirm(
+        view === 'sale'
+          ? 'Leave this bill and discard the items? Hold items first to keep them.'
+          : 'Discard the selected products?',
+      )
+    )
+      return;
+    setMode(k);
+    toggle(false);
+    fail('');
+    window.history.replaceState(
+      null,
+      '',
+      k === 'sale' ? '/shop' : '/shop?view=' + k,
+    );
+    window.scrollTo(0, 0);
+  }
+  if (!me)
+    return (
+      <div className="shop staffLogin">
+        <div className="panel">
+          <Brand />
+          {error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button onClick={() => logout()}>
+                Sign out and switch account
+              </button>{' '}
+              <Link href="/">Store</Link>
+            </>
+          ) : (
+            <p>Checking staff access…</p>
+          )}
         </div>
       </div>
-      {me && (
-        <nav className="noPrint">
-          {views.map((k) => (
-            <button
-              disabled={busy}
-              key={k}
-              className={view === k ? 'primary' : ''}
-              onClick={() => {
-                setMode(k);
-                fail('');
-              }}
-            >
-              {labels[k]}
-            </button>
-          ))}
+    );
+  return (
+    <div className={'shop terminal' + (menu ? ' menuOpen' : '')}>
+      {menu && (
+        <button
+          aria-label="Close navigation"
+          className="shade"
+          onClick={() => toggle(false)}
+        />
+      )}
+      <aside className="rail noPrint">
+        <Brand />
+        <nav aria-label="Shop navigation">
+          {sections.map(([title, ...keys]) => {
+            const allowed = keys.filter((k) => views.includes(k));
+            return allowed.length ? (
+              <div key={title}>
+                <small>{title}</small>
+                {allowed.map((k) => {
+                  const Icon = icons[k];
+                  return (
+                    <button
+                      key={k}
+                      disabled={busy}
+                      aria-current={view === k ? 'page' : undefined}
+                      onClick={() => navigate(k)}
+                    >
+                      <Icon size={17} />
+                      {labels[k]}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null;
+          })}
         </nav>
-      )}
-      {error && (
-        <p className="problem" role="alert">
-          {error}
-        </p>
-      )}
-      {me &&
-        (view === 'history' || view === 'balances' ? (
-          <Reports
-            key={view}
-            balances={view === 'balances'}
-            rev={rev}
-            show={show}
-          />
-        ) : (
-          <Operation key={view} {...{ view, me, busy, rev, save }} />
-        ))}
+        <div className="identity">
+          {me.role === 'owner' && (
+            <Link href="/admin/dashboard">
+              <LayoutDashboard size={17} />
+              Admin console
+            </Link>
+          )}
+          <strong>{me.role}</strong>
+          <span title={me.email}>{me.email}</span>
+          <button disabled={busy} onClick={() => logout()}>
+            <LogOut size={17} />
+            Sign out
+          </button>
+        </div>
+      </aside>
+      <div className="desk">
+        <header className="noPrint">
+          <button
+            className="menuBtn"
+            aria-label="Open navigation"
+            onClick={() => toggle(true)}
+          >
+            <Menu size={21} />
+          </button>
+          <h1>{labels[view]}</h1>
+          <div className="row">
+            <span className="connection">{online ? 'Online' : 'Offline'}</span>
+            {actions.includes('open') && (
+              <button
+                disabled={busy}
+                onClick={() => navigate(me.shift ? 'close' : 'open')}
+              >
+                <Wallet size={16} />
+                {me.shift ? 'Drawer · ' + rs(me.shift.cash) : 'Drawer closed'}
+              </button>
+            )}
+            <button
+              aria-label="Refresh shop"
+              onClick={() => refresh((n) => n + 1)}
+            >
+              <RefreshCw size={16} />
+            </button>
+          </div>
+        </header>
+        <div className="deskBody">
+          {!online && (
+            <p className="problem">
+              Offline · Hold items here. Checkout requires a connection.
+            </p>
+          )}
+          {error && (
+            <p className="problem" role="alert">
+              {error}
+            </p>
+          )}
+          {me &&
+            (view === 'history' || view === 'balances' ? (
+              <Reports
+                key={view}
+                balances={view === 'balances'}
+                rev={rev}
+                show={show}
+              />
+            ) : (
+              <Operation
+                navigate={navigate}
+                key={view}
+                {...{ view, me, busy, rev, save }}
+              />
+            ))}
+        </div>
+      </div>
       {receipt && <Receipt entry={receipt} close={() => show(undefined)} />}
     </div>
   );
 }
-function StaffPicker() {
-  const [q, set] = useState(''),
-    [list, put] = useState<{ _id: string; email: string; shopRole?: string }[]>(
-      [],
-    );
-  useEffect(() => {
-    const c = new AbortController();
-    const t = setTimeout(
-      () =>
-        apiClient
-          .get(base + '/staff', { params: { q }, signal: c.signal })
-          .then((r) => put(r.data))
-          .catch(() => put([])),
-      250,
-    );
-    return () => {
-      clearTimeout(t);
-      c.abort();
-    };
-  }, [q]);
-  return (
-    <>
-      <label>
-        Search registered email
-        <input value={q} onChange={(e) => set(e.target.value)} />
-      </label>
-      <label>
-        Existing account
-        <select required name="userId" key={q}>
-          <option value="">Choose staff member</option>
-          {list.map((u) => (
-            <option key={u._id} value={u._id}>
-              {u.email} · {u.shopRole || 'No role'}
-            </option>
-          ))}
-        </select>
-      </label>
-    </>
-  );
-}
 function Operation({
+  navigate,
   view,
   me,
   rev,
   busy,
   save,
 }: {
+  navigate: (k: string) => void;
   view: string;
   me: Me;
   rev: number;
@@ -507,6 +676,8 @@ function Operation({
       const el = billForm.current?.elements.namedItem(fields[e.key]);
       if (el instanceof HTMLInputElement) {
         e.preventDefault();
+        const details = el.closest('details');
+        if (details) details.open = true;
         el.focus();
         el.select();
       }
@@ -638,7 +809,6 @@ function Operation({
       note: val('note'),
       source: val('source'),
       status: val('status'),
-      ...(view === 'staff' ? { role: val('role'), userId: val('userId') } : {}),
       ...(view === 'configure' && selected
         ? {
             channel,
@@ -732,17 +902,20 @@ function Operation({
                   setIssue('Could not verify barcode');
                 }
               }}
-              placeholder="Name, SKU, barcode or serial number"
+              placeholder="Search name, SKU or barcode"
             />
+            <kbd>F2</kbd>
           </div>
           <div className="row spread">
-            <small>{count} PRODUCTS</small>
+            <h3>
+              Products <small>{count}</small>
+            </h3>
             {me.role === 'owner' && (
               <Link href="/admin/products">+ Add product</Link>
             )}
           </div>
           {issue && <p className="problem">{issue}</p>}
-          <div className="tiles">
+          <div className="tiles catalog">
             {items.map((p) => (
               <button
                 className="tile"
@@ -750,14 +923,33 @@ function Operation({
                 disabled={busy || (['sale', 'quote'].includes(view) && !p.pos)}
                 onClick={() => add(p)}
               >
+                <div className="thumb">
+                  {p.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={p.image}
+                      alt=""
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.hidden = true;
+                      }}
+                    />
+                  ) : (
+                    <Package size={36} strokeWidth={1.4} />
+                  )}
+                  <em className={!p.pos ? 'empty' : ''}>
+                    {p.pos ? p.pos + ' available' : 'Sold out'}
+                  </em>
+                </div>
                 <small>
                   {p.category} {p.sku}
                 </small>
                 <b>{p.name}</b>
-                <span>
-                  {rs(p.price)} · {p.pos} POS
-                </span>
-                {p.channel && (
+                <div className="tilePrice">
+                  {rs(p.price)}
+                  <Plus size={19} />
+                </div>
+                {p.channel && !['sale', 'quote'].includes(view) && (
                   <>
                     <span>
                       {p.channel} · {p.online} web · {p.reserved} held
@@ -768,17 +960,48 @@ function Operation({
                     </span>
                   </>
                 )}
-                {p.value != null && <span>Free stock cost {rs(p.value)}</span>}
+                {!['sale', 'quote'].includes(view) && p.value != null && (
+                  <span>Free stock cost {rs(p.value)}</span>
+                )}
               </button>
             ))}
           </div>
           {!items.length && (
-            <p>No matching products. Check the channel and availability.</p>
+            <div className="placeholder">
+              <Boxes />
+              <b>{search ? 'No matches' : 'No counter products'}</b>
+              {search ? (
+                <button
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                  }}
+                >
+                  Clear search
+                </button>
+              ) : me.role === 'owner' ? (
+                <button onClick={() => navigate('configure')}>
+                  Set product channels
+                </button>
+              ) : (
+                <span>Ask your manager to enable POS stock.</span>
+              )}
+            </div>
           )}
-          <Pager page={page} set={setPage} max={pages(count, 24)} />
+          {count > 24 && (
+            <Pager page={page} set={setPage} max={pages(count, 24)} />
+          )}
         </section>
       )}
-      <form ref={billForm} className="panel" onSubmit={submit}>
+      <form
+        onInvalid={(e) => {
+          const details = (e.target as HTMLElement).closest('details');
+          if (details) details.open = true;
+        }}
+        ref={billForm}
+        className={stock ? 'panel ticket' : 'panel standalone'}
+        onSubmit={submit}
+      >
         <fieldset disabled={busy}>
           <h3 className="row">
             <ShoppingCart size={19} />
@@ -804,7 +1027,13 @@ function Operation({
             </div>
           )}
           {!stock && issue && <p role="alert">{issue}</p>}
-          {stock && !cart.length && <p>Choose a product to begin.</p>}
+          {stock && !cart.length && (
+            <div className="placeholder">
+              <ShoppingCart size={30} />
+              <b>Select a product</b>
+              <span>Tap a card or scan a barcode to begin.</span>
+            </div>
+          )}
           {cart.map((l, i) => (
             <div className="receiptLine" key={l.item.id}>
               <div className="row spread">
@@ -820,16 +1049,34 @@ function Operation({
                 <div className="row">
                   <label>
                     Qty
-                    <input
-                      type="number"
-                      min="1"
-                      max="1000"
-                      required
-                      value={l.qty || ''}
-                      onChange={(e) =>
-                        patch(i, { qty: Number(e.target.value) })
-                      }
-                    />
+                    <div className="qty">
+                      <button
+                        type="button"
+                        aria-label="Decrease quantity"
+                        disabled={l.qty <= 1}
+                        onClick={() => patch(i, { qty: l.qty - 1 })}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        max="1000"
+                        required
+                        value={l.qty || ''}
+                        onChange={(e) =>
+                          patch(i, { qty: Number(e.target.value) })
+                        }
+                      />
+                      <button
+                        type="button"
+                        aria-label="Increase quantity"
+                        disabled={l.qty >= 1000}
+                        onClick={() => patch(i, { qty: l.qty + 1 })}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
                   </label>
                   {!select && (
                     <label>
@@ -896,362 +1143,349 @@ function Operation({
               <p>Replaces existing allocations. Record the reason below.</p>
             </>
           )}
-          {['sale', 'quote'].includes(view) && (
-            <>
+          <details className="billOptions" open={view !== 'sale'}>
+            <summary>
+              {['sale', 'quote'].includes(view)
+                ? 'Customer, discount & build'
+                : 'Details & notes'}
+            </summary>
+            {['sale', 'quote'].includes(view) && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={build}
+                    onChange={(e) => setBuild(e.target.checked)}
+                  />{' '}
+                  Assemble as one custom PC
+                </label>
+                {build && (
+                  <label>
+                    Assembly fee · enter PC name in notes
+                    <input
+                      type="number"
+                      step=".01"
+                      min="0"
+                      value={assembly}
+                      onChange={(e) => setAssembly(e.target.value)}
+                    />
+                  </label>
+                )}
+              </>
+            )}
+            {view === 'configure' && selected && (
+              <div key={selected.id}>
+                <label>
+                  Sales channels
+                  <select
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value)}
+                  >
+                    <option value="online">Online only</option>
+                    <option value="pos">POS only</option>
+                    <option value="shared">Both · shared</option>
+                    <option value="allocated">Both · allocated</option>
+                  </select>
+                </label>
+                {['allocated', 'shared'].includes(channel) && (
+                  <label key={channel}>
+                    {channel === 'shared'
+                      ? 'Online safety stock'
+                      : 'Remaining POS allocation'}
+                    <input
+                      name="floor"
+                      type="number"
+                      min="0"
+                      max={channel === 'allocated' ? selected.stock : undefined}
+                      required
+                      defaultValue={
+                        selected.channel === channel ? selected.floor : 0
+                      }
+                    />
+                  </label>
+                )}
+                <label>
+                  SKU or barcode
+                  <input name="sku" defaultValue={selected.sku} />
+                </label>
+                <div className="row">
+                  <label>
+                    Unit cost (PKR)
+                    <input
+                      type="number"
+                      step=".01"
+                      min="0"
+                      value={cost}
+                      readOnly={!!selected.codes}
+                      onChange={(e) => setCost(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Markup %
+                    <input
+                      type="number"
+                      step=".01"
+                      value={markup}
+                      onChange={(e) => setMarkup(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {cost && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPos(
+                        String(
+                          Math.round(Number(cost) * (100 + Number(markup))) /
+                            100,
+                        ),
+                      )
+                    }
+                  >
+                    Apply suggested{' '}
+                    {rs(Math.round(Number(cost) * (100 + Number(markup))))}
+                  </button>
+                )}
+                <label>
+                  POS price · blank follows web price {rs(selected.webPrice)}
+                  <input
+                    type="number"
+                    step=".01"
+                    min="0"
+                    value={pos}
+                    onChange={(e) => setPos(e.target.value)}
+                  />
+                </label>
+                {cost && (
+                  <p>
+                    Unit profit{' '}
+                    {rs((pos ? paisa(pos) : selected.webPrice) - paisa(cost))}
+                  </p>
+                )}
+                <label>
+                  Minimum POS price
+                  <input
+                    type="number"
+                    step=".01"
+                    min="0"
+                    name="minPrice"
+                    defaultValue={inputPrice(selected.minPrice)}
+                  />
+                </label>
+                <label>
+                  Warranty days
+                  <input
+                    type="number"
+                    name="warranty"
+                    min="0"
+                    defaultValue={selected.warranty || 0}
+                  />
+                </label>
+                {!selected.codes ? (
+                  <>
+                    <label>
+                      <input type="checkbox" name="serialized" /> Enable
+                      permanent serial tracking
+                    </label>
+                    <textarea
+                      name="initial"
+                      placeholder="One serial per free unit"
+                    />
+                  </>
+                ) : (
+                  <p>Serial tracking enabled · {selected.codes.join(', ')}</p>
+                )}
+              </div>
+            )}
+            {view === 'adjust' && (
               <label>
                 <input
                   type="checkbox"
-                  checked={build}
-                  onChange={(e) => setBuild(e.target.checked)}
+                  checked={remove}
+                  onChange={(e) => setRemove(e.target.checked)}
                 />{' '}
-                Assemble as one custom PC
+                Deduct instead of adding
               </label>
-              {build && (
-                <label>
-                  Assembly fee · enter PC name in notes
-                  <input
-                    type="number"
-                    step=".01"
-                    min="0"
-                    value={assembly}
-                    onChange={(e) => setAssembly(e.target.value)}
-                  />
-                </label>
-              )}
-            </>
-          )}
-          {view === 'configure' && selected && (
-            <div key={selected.id}>
+            )}
+            {['sale', 'quote'].includes(view) && (
               <label>
-                Sales channels
-                <select
-                  value={channel}
-                  onChange={(e) => setChannel(e.target.value)}
-                >
-                  <option value="online">Online only</option>
-                  <option value="pos">POS only</option>
-                  <option value="shared">Both · shared</option>
-                  <option value="allocated">Both · allocated</option>
-                </select>
+                Bill discount %
+                <input
+                  type="number"
+                  min="0"
+                  max={me.role === 'cashier' ? 5 : 95}
+                  step=".01"
+                  name="discount"
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                />
               </label>
-              {['allocated', 'shared'].includes(channel) && (
-                <label key={channel}>
-                  {channel === 'shared'
-                    ? 'Online safety stock'
-                    : 'Remaining POS allocation'}
-                  <input
-                    name="floor"
-                    type="number"
-                    min="0"
-                    max={channel === 'allocated' ? selected.stock : undefined}
-                    required
-                    defaultValue={
-                      selected.channel === channel ? selected.floor : 0
-                    }
-                  />
-                </label>
-              )}
-              <label>
-                SKU or barcode
-                <input name="sku" defaultValue={selected.sku} />
-              </label>
+            )}
+            {[
+              'sale',
+              'quote',
+              'order',
+              'supplierReturn',
+              'purchase',
+              'pay',
+              'receive',
+              'repair',
+              'warranty',
+            ].includes(view) && (
               <div className="row">
                 <label>
-                  Unit cost (PKR)
+                  {['pay', 'order', 'supplierReturn', 'purchase'].includes(view)
+                    ? 'Supplier'
+                    : 'Customer'}
                   <input
-                    type="number"
-                    step=".01"
-                    min="0"
-                    value={cost}
-                    readOnly={!!selected.codes}
-                    onChange={(e) => setCost(e.target.value)}
+                    name="party"
+                    placeholder={view === 'sale' ? 'Walk-in' : 'Name'}
                   />
                 </label>
                 <label>
-                  Markup %
-                  <input
-                    type="number"
-                    step=".01"
-                    value={markup}
-                    onChange={(e) => setMarkup(e.target.value)}
-                  />
+                  Phone
+                  <input type="tel" name="phone" placeholder="03001234567" />
                 </label>
               </div>
-              {cost && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPos(
-                      String(
-                        Math.round(Number(cost) * (100 + Number(markup))) / 100,
-                      ),
-                    )
-                  }
-                >
-                  Apply suggested{' '}
-                  {rs(Math.round(Number(cost) * (100 + Number(markup))))}
-                </button>
-              )}
+            )}
+            {[
+              'sale',
+              'supplierReturn',
+              'purchase',
+              'return',
+              'warranty',
+              'update',
+            ].includes(view) && (
               <label>
-                POS price · blank follows web price {rs(selected.webPrice)}
+                {view === 'return'
+                  ? 'Original POS invoice · enter full reference'
+                  : 'Related invoice, quote or ticket'}
                 <input
-                  type="number"
-                  step=".01"
-                  min="0"
-                  value={pos}
-                  onChange={(e) => setPos(e.target.value)}
+                  name="source"
+                  onChange={(e) => {
+                    if (view === 'return') {
+                      setInvoice(undefined);
+                      selectReturns([]);
+                      setAmount('');
+                      setPayments({});
+                      const ref = e.target.value.trim();
+                      const target = e.target;
+                      if (ref.length > 8)
+                        apiClient
+                          .get<Result>(base + '/entries', {
+                            params: { kind: 'sale', q: ref },
+                          })
+                          .then((r) => {
+                            if (target.value.trim() !== ref) return;
+                            const found = r.data.items.find(
+                              (x) => x.ref === ref && x.channel === 'pos',
+                            );
+                            if (found) {
+                              setInvoice(found);
+                              setAmount(String(found.total / 100));
+                            }
+                          })
+                          .catch(() => setIssue('Invoice lookup failed'));
+                    }
+                  }}
+                  required={['return', 'update'].includes(view)}
                 />
               </label>
-              {cost && (
+            )}
+            {invoice && (
+              <>
                 <p>
-                  Unit profit{' '}
-                  {rs((pos ? paisa(pos) : selected.webPrice) - paisa(cost))}
+                  Refund all remaining lines or choose whole lines. Adjust the
+                  amount after earlier refunds.
                 </p>
-              )}
-              <label>
-                Minimum POS price
-                <input
-                  type="number"
-                  step=".01"
-                  min="0"
-                  name="minPrice"
-                  defaultValue={inputPrice(selected.minPrice)}
-                />
-              </label>
-              <label>
-                Warranty days
-                <input
-                  type="number"
-                  name="warranty"
-                  min="0"
-                  defaultValue={selected.warranty || 0}
-                />
-              </label>
-              {!selected.codes ? (
-                <>
-                  <label>
-                    <input type="checkbox" name="serialized" /> Enable permanent
-                    serial tracking
-                  </label>
-                  <textarea
-                    name="initial"
-                    placeholder="One serial per free unit"
-                  />
-                </>
-              ) : (
-                <p>Serial tracking enabled · {selected.codes.join(', ')}</p>
-              )}
-            </div>
-          )}
-          {view === 'adjust' && (
-            <label>
-              <input
-                type="checkbox"
-                checked={remove}
-                onChange={(e) => setRemove(e.target.checked)}
-              />{' '}
-              Deduct instead of adding
-            </label>
-          )}
-          {['sale', 'quote'].includes(view) && (
-            <label>
-              Bill discount %
-              <input
-                type="number"
-                min="0"
-                max={me.role === 'cashier' ? 5 : 95}
-                step=".01"
-                name="discount"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-              />
-            </label>
-          )}
-          {[
-            'sale',
-            'quote',
-            'order',
-            'supplierReturn',
-            'purchase',
-            'pay',
-            'receive',
-            'repair',
-            'warranty',
-          ].includes(view) && (
-            <div className="row">
-              <label>
-                {['pay', 'order', 'supplierReturn', 'purchase'].includes(view)
-                  ? 'Supplier'
-                  : 'Customer'}
-                <input
-                  name="party"
-                  placeholder={view === 'sale' ? 'Walk-in' : 'Name'}
-                />
-              </label>
-              <label>
-                Phone
-                <input type="tel" name="phone" placeholder="03001234567" />
-              </label>
-            </div>
-          )}
-          {[
-            'sale',
-            'supplierReturn',
-            'purchase',
-            'return',
-            'warranty',
-            'update',
-          ].includes(view) && (
-            <label>
-              {view === 'return'
-                ? 'Original POS invoice · enter full reference'
-                : 'Related invoice, quote or ticket'}
-              <input
-                name="source"
-                onChange={(e) => {
-                  if (view === 'return') {
-                    setInvoice(undefined);
-                    selectReturns([]);
-                    setAmount('');
-                    setPayments({});
-                    const ref = e.target.value.trim();
-                    const target = e.target;
-                    if (ref.length > 8)
-                      apiClient
-                        .get<Result>(base + '/entries', {
-                          params: { kind: 'sale', q: ref },
-                        })
-                        .then((r) => {
-                          if (target.value.trim() !== ref) return;
-                          const found = r.data.items.find(
-                            (x) => x.ref === ref && x.channel === 'pos',
+                {!invoice.details?.build &&
+                  invoice.lines.map((l) => (
+                    <label key={l.id}>
+                      <input
+                        type="checkbox"
+                        checked={returnIds.includes(l.id)}
+                        onChange={(e) => {
+                          const ids = e.target.checked
+                            ? [...returnIds, l.id]
+                            : returnIds.filter((id) => id !== l.id);
+                          selectReturns(ids);
+                          setPayments({});
+                          setAmount(
+                            String(
+                              (ids.length
+                                ? invoice.lines
+                                    .filter((x) => ids.includes(x.id))
+                                    .reduce((a, x) => a + x.total, 0)
+                                : invoice.total) / 100,
+                            ),
                           );
-                          if (found) {
-                            setInvoice(found);
-                            setAmount(String(found.total / 100));
-                          }
-                        })
-                        .catch(() => setIssue('Invoice lookup failed'));
-                  }
-                }}
-                required={['return', 'update'].includes(view)}
-              />
-            </label>
-          )}
-          {invoice && (
-            <>
-              <p>
-                Refund all remaining lines or choose whole lines. Adjust the
-                amount after earlier refunds.
-              </p>
-              {!invoice.details?.build &&
-                invoice.lines.map((l) => (
-                  <label key={l.id}>
-                    <input
-                      type="checkbox"
-                      checked={returnIds.includes(l.id)}
-                      onChange={(e) => {
-                        const ids = e.target.checked
-                          ? [...returnIds, l.id]
-                          : returnIds.filter((id) => id !== l.id);
-                        selectReturns(ids);
-                        setPayments({});
-                        setAmount(
-                          String(
-                            (ids.length
-                              ? invoice.lines
-                                  .filter((x) => ids.includes(x.id))
-                                  .reduce((a, x) => a + x.total, 0)
-                              : invoice.total) / 100,
-                          ),
-                        );
-                      }}
-                    />{' '}
-                    {l.name} × {l.qty} · {rs(l.total)}
-                  </label>
-                ))}
-            </>
-          )}
-          {view === 'purchase' && (
-            <label>
-              <input name="tradeIn" type="checkbox" /> Used device intake ·
-              record condition and related sale in notes
-            </label>
-          )}
-          {view === 'supplierReturn' && (
-            <p>
-              Use the PURCHASE reference, matching supplier phone and original
-              unit costs. Record the reimbursement received.
-            </p>
-          )}
-          {['purchase', 'sale'].includes(view) && total > paid && (
-            <label>
-              Due date
-              <input name="dueDate" type="date" />
-            </label>
-          )}
-          {view === 'staff' && (
-            <>
-              <StaffPicker />
+                        }}
+                      />{' '}
+                      {l.name} × {l.qty} · {rs(l.total)}
+                    </label>
+                  ))}
+              </>
+            )}
+            {view === 'purchase' && (
               <label>
-                Business role
-                <select name="role">
+                <input name="tradeIn" type="checkbox" /> Used device intake ·
+                record condition and related sale in notes
+              </label>
+            )}
+            {view === 'supplierReturn' && (
+              <p>
+                Use the PURCHASE reference, matching supplier phone and original
+                unit costs. Record the reimbursement received.
+              </p>
+            )}
+            {['purchase', 'sale'].includes(view) && total > paid && (
+              <label>
+                Due date
+                <input name="dueDate" type="date" />
+              </label>
+            )}
+            {view === 'update' && (
+              <label>
+                Ticket status
+                <select name="status">
                   {[
-                    'none',
-                    'cashier',
-                    'manager',
-                    'inventory',
-                    'technician',
-                    'accountant',
+                    'Inspection',
+                    'Approval',
+                    'Under repair',
+                    'Testing',
+                    'Ready',
+                    'Delivered',
+                    'Closed',
                   ].map((r) => (
                     <option key={r}>{r}</option>
                   ))}
                 </select>
               </label>
-              <p>Staff sign in with a regular account and open /shop.</p>
-            </>
-          )}
-          {view === 'update' && (
+            )}
+            {view === 'return' && (
+              <label>
+                <input type="checkbox" name="damaged" /> Damaged · keep out of
+                available stock
+              </label>
+            )}
             <label>
-              Ticket status
-              <select name="status">
-                {[
-                  'Inspection',
-                  'Approval',
-                  'Under repair',
-                  'Testing',
-                  'Ready',
-                  'Delivered',
-                  'Closed',
-                ].map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
+              {view === 'expense'
+                ? 'Expense category and details'
+                : 'Notes / reason'}
+              <textarea
+                name="note"
+                maxLength={800}
+                required={[
+                  'expense',
+                  'adjust',
+                  'return',
+                  'repair',
+                  'warranty',
+                  'update',
+                ].includes(view)}
+              />
             </label>
-          )}
-          {view === 'return' && (
-            <label>
-              <input type="checkbox" name="damaged" /> Damaged · keep out of
-              available stock
-            </label>
-          )}
-          <label>
-            {view === 'expense'
-              ? 'Expense category and details'
-              : 'Notes / reason'}
-            <textarea
-              name="note"
-              maxLength={800}
-              required={[
-                'expense',
-                'adjust',
-                'return',
-                'repair',
-                'warranty',
-                'update',
-              ].includes(view)}
-            />
-          </label>
+          </details>
           {!stock && (financial || view === 'open' || view === 'close') && (
             <label>
               {view === 'close' ? 'Counted cash' : 'Amount'} (PKR)
@@ -1266,42 +1500,53 @@ function Operation({
             </label>
           )}
           {(financial || view === 'order' || view === 'quote') && (
-            <h2>{rs(total)}</h2>
+            <div className="row spread due">
+              <b>Total</b>
+              <h2>{rs(total)}</h2>
+            </div>
           )}
           {financial && (
             <>
-              <small>PAYMENT BREAKDOWN · PKR</small>
-              <div className="money">
-                {methods.map((m) => (
-                  <label key={m}>
-                    {m}
-                    <input
-                      type="number"
-                      min="0"
-                      step=".01"
-                      placeholder="0"
-                      name={m}
-                      value={payments[m] || ''}
-                      onChange={(e) =>
-                        setPayments({ ...payments, [m]: e.target.value })
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
+              <details open={view !== 'sale'} className="billOptions">
+                <summary>Split payment & other methods</summary>
+                <div className="money">
+                  {methods.map((m) => (
+                    <label key={m}>
+                      {m}
+                      <input
+                        type="number"
+                        min="0"
+                        step=".01"
+                        placeholder="0"
+                        name={m}
+                        value={payments[m] || ''}
+                        onChange={(e) =>
+                          setPayments({ ...payments, [m]: e.target.value })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </details>
               <div className="row">
-                <button
-                  type="button"
-                  onClick={() => setPayments({ Cash: String(total / 100) })}
-                >
-                  All cash
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayments({ Bank: String(total / 100) })}
-                >
-                  All bank
-                </button>
+                {['Cash', 'Bank', 'Card'].map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    disabled={!total}
+                    aria-pressed={
+                      total > 0 &&
+                      paid === total &&
+                      paisa(payments[method] || '') === total
+                    }
+                    onClick={() => {
+                      setTender('');
+                      setPayments({ [method]: String(total / 100) });
+                    }}
+                  >
+                    All {method.toLowerCase()}
+                  </button>
+                ))}
               </div>
               <p>
                 {view === 'sale' && paisa(payments.Cash || '') > 0 && (
